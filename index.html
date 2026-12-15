@@ -32,7 +32,7 @@
     </section>
     <section id="myCard" class="card my-card" hidden>
       <p class="eyebrow">Lượt của bạn</p><h2 id="myTitle"></h2><p id="myDetail" class="muted"></p><p id="myPosition" class="position"></p>
-      <p id="myWait" class="muted"></p>
+      <p id="myWait" class="muted"></p><p id="myHistory" class="history-note" hidden></p>
       <a id="myLiveBtn" class="btn btn-primary" href="#" target="_blank" rel="noopener" hidden>Sắp tới bạn rồi, mời vào live</a>
       <div class="row">
         <button id="myAlertToggle" class="btn btn-small" type="button">Bật chuông khi sắp tới lượt</button>
@@ -148,9 +148,13 @@
       </div>
       <section class="card" id="statsCard"><h2>Thống kê</h2>
         <div id="adminStats" class="stats-grid"></div>
-        <div class="row"><button class="btn btn-small chart-range" data-days="7" type="button">Doanh thu 7 ngày</button>
-        <button class="btn btn-small chart-range" data-days="30" type="button">Doanh thu 30 ngày</button></div>
+        <div class="row"><button class="btn btn-small chart-range" data-days="7" type="button">7 ngày</button>
+        <button class="btn btn-small chart-range" data-days="30" type="button">30 ngày</button></div>
+        <h3>Biểu đồ doanh thu ước tính</h3>
         <div id="revenueChart" class="chart" aria-label="Biểu đồ doanh thu"></div>
+        <h3>Biểu đồ lượt truy cập trang</h3>
+        <div id="trafficChart" class="chart" aria-label="Biểu đồ lượt truy cập"></div>
+        <p class="muted">Lượt truy cập chỉ đếm khách vào trang khách (không tính trang quản trị), mỗi trình duyệt tính 1 lượt trong 30 phút, không lưu địa chỉ IP.</p>
       </section>
       <section class="card story-chooser" id="storyChooser" hidden>
         <h2>Hiển thị cho mọi người — chọn phần sẽ hiện</h2>
@@ -180,6 +184,11 @@
             <select id="archiveStatus"><option value="done">Đã xem</option>
             <option value="skipped">Đã bỏ qua</option><option value="cancelled">Đã hủy</option>
             <option value="all">Tất cả</option></select></label>
+          <div class="row">
+            <button id="archiveDeleteDate" class="btn btn-small btn-danger" type="button">Xóa lịch sử ngày đã chọn</button>
+            <button id="archiveDeleteAll" class="btn btn-small btn-danger" type="button">Xóa toàn bộ lịch sử (lượt test)</button>
+          </div>
+          <p class="muted">Xóa lịch sử là xóa hẳn lượt đó (kể cả ảnh bill), lượt đã xóa sẽ không còn trong thống kê doanh thu. Dùng để dọn lượt test.</p>
           <div id="adminArchive"></div>
         </details>
       </section>

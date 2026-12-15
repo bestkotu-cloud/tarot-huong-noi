@@ -377,6 +377,76 @@ create policy bills_admin on storage.objects for all
   using (bucket_id = 'bills' and public.is_admin())
   with check (bucket_id = 'bills' and public.is_admin());
 
+
+-- ============================================================
+-- Bản sửa xóa gói + lịch sử khách quay lại + thống kê truy cập
+-- (chạy lại toàn bộ file vẫn an toàn)
+-- ============================================================
+-- Policy tường minh cho từng thao tác trên packages. Lưu ý: nếu thiếu
+-- policy DELETE/UPDATE, PostgREST trả thành công nhưng 0 dòng bị ảnh
+-- hưởng (không báo lỗi) nên giao diện tưởng đã xóa mà gói vẫn còn.
+drop policy if exists pkg_admin_select on public.packages;
+create policy pkg_admin_select on public.packages for select
+  using (public.is_admin());
+drop policy if exists pkg_admin_insert on public.packages;
+create policy pkg_admin_insert on public.packages for insert
+  with check (public.is_admin());
+drop policy if exists pkg_admin_update on public.packages;
+create policy pkg_admin_update on public.packages for update
+  using (public.is_admin()) with check (public.is_admin());
+drop policy if exists pkg_admin_delete on public.packages;
+create policy pkg_admin_delete on public.packages for delete
+  using (public.is_admin());
+-- Admin xóa hẳn lịch sử (lượt test) khỏi queue_entries/bookings:
+drop policy if exists queue_admin_delete on public.queue_entries;
+create policy queue_admin_delete on public.queue_entries for delete
+  using (public.is_admin());
+drop policy if exists booking_admin_delete on public.bookings;
+create policy booking_admin_delete on public.bookings for delete
+  using (public.is_admin());
+
+-- Đếm số lần khách đã được xem trước đây (chỉ trả về con số, không lộ
+-- thông tin khách khác). Khớp visitor_id hoặc tên TikTok (bỏ @).
+create or replace function public.get_my_view_count(p_visitor text, p_tiktok text)
+returns int language sql stable security definer set search_path = public as $$
+  select (
+    (select count(*) from public.queue_entries
+      where status='done' and (
+        (p_visitor is not null and p_visitor <> '' and visitor_id = p_visitor)
+        or (coalesce(p_tiktok,'') <> ''
+            and lower(regexp_replace(tiktok_name,'^@',''))
+              = lower(regexp_replace(p_tiktok,'^@','')))))
+    +
+    (select count(*) from public.bookings
+      where status='done' and (
+        (p_visitor is not null and p_visitor <> '' and visitor_id = p_visitor)
+        or (coalesce(p_tiktok,'') <> ''
+            and lower(regexp_replace(tiktok_name,'^@',''))
+              = lower(regexp_replace(p_tiktok,'^@','')))))
+  )::int;
+$$;
+grant execute on function public.get_my_view_count(text,text) to anon, authenticated;
+
+-- Lượt truy cập trang khách: chỉ lưu mã trình duyệt ẩn + thời gian,
+-- không lưu IP, không lưu thông tin thiết bị. Khách chỉ ghi, không đọc.
+create table if not exists public.page_views (
+  id uuid primary key default gen_random_uuid(),
+  visitor_id text not null check (char_length(visitor_id) between 8 and 64),
+  path text not null default 'customer' check (path in ('customer')),
+  created_at timestamptz default now()
+);
+create index if not exists page_views_created_idx on public.page_views (created_at desc);
+alter table public.page_views enable row level security;
+drop policy if exists page_views_insert on public.page_views;
+create policy page_views_insert on public.page_views for insert
+  with check (path = 'customer' and char_length(visitor_id) between 8 and 64);
+drop policy if exists page_views_admin on public.page_views;
+create policy page_views_admin on public.page_views for select
+  using (public.is_admin());
+drop policy if exists page_views_admin_delete on public.page_views;
+create policy page_views_admin_delete on public.page_views for delete
+  using (public.is_admin());
+
 -- Dữ liệu ban đầu
 insert into public.packages (name, price, description, sort)
 select * from (values

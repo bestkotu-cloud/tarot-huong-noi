@@ -20,6 +20,35 @@ Mở `index.html` bằng trình duyệt. Khi `config.js` còn trống, web chạ
 Demo chỉ để xem giao diện — khách ở máy khác không thấy hàng chờ của nhau.
 Muốn dùng thật trên live thì làm 4 bước sau.
 
+## Bản sửa xóa gói + lịch sử khách + thống kê truy cập (mới nhất)
+
+- **Sửa lỗi ấn Xóa gói hiện thông báo nhưng gói vẫn còn:** nguyên nhân là
+  nút Xóa vừa bấm còn đang được chọn (focus) trong khung bảng giá nên cơ
+  chế "không vẽ lại khi đang sửa" chặn luôn việc cập nhật danh sách sau
+  khi xóa — gói đã xóa ở database nhưng màn hình không đổi. Bản này vẽ
+  lại ngay sau khi xóa/lưu/đổi thứ tự, đồng thời kiểm tra database xác
+  nhận đã xóa thật mới báo thành công; xóa không được sẽ báo rõ để chạy
+  lại SQL. SQL cũng bổ sung policy xóa/sửa gói tường minh cho admin.
+- **Khách quay lại:** thẻ khách trong hàng chờ/lịch riêng hiện nhãn
+  "Đã xem X lần trước" kèm ngày gần nhất, khớp theo trình duyệt, tên
+  TikTok hoặc số Zalo. Khách tự thấy "Bạn đã được xem X lần trước đây"
+  trên thẻ Lượt của bạn. Chỉ tính lượt đã xem xong.
+- **Xóa lịch sử:** trong mục **Đã xem**, mỗi lượt có nút **Xóa khỏi lịch
+  sử**; có nút xóa lịch sử theo ngày đã chọn và xóa toàn bộ lịch sử
+  (dọn lượt test). Xóa là xóa hẳn kể cả ảnh bill, lượt đã xóa không còn
+  trong thống kê doanh thu. Không hoàn tác được nên web hỏi xác nhận.
+- **Thống kê truy cập:** mục Thống kê thêm lượt truy cập hôm nay/7 ngày,
+  khách truy cập duy nhất, tỉ lệ chuyển đổi (xếp hàng/truy cập), tỉ lệ
+  lượt mất phí và biểu đồ lượt truy cập 7/30 ngày. Chỉ đếm trang khách,
+  mỗi trình duyệt 1 lượt trong 30 phút, không lưu địa chỉ IP.
+
+**Cách cập nhật:** up đè lên GitHub 5 file: `index.html`, `styles.css`,
+`app.js`, `supabase-setup.sql`, `README.md` (không cần up lại `config.js`,
+`logo.png`, `qr-thanh-toan.png`, `manifest.json`, `sw.js`). Sau đó vào
+Supabase **SQL Editor** chạy lại toàn bộ `supabase-setup.sql` một lần —
+bắt buộc để có bảng lượt truy cập và quyền xóa lịch sử, chạy lại an toàn,
+không mất dữ liệu.
+
 ## Bản FINAL — cập nhật mới nhất (đã có web rồi thì làm phần này)
 
 Bản final gồm toàn bộ rà soát + tính năng đã thống nhất:

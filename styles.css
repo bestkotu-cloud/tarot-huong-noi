@@ -200,3 +200,7 @@ input::placeholder,textarea::placeholder{color:#a8adb1}
 .toast.show{pointer-events:auto}
 .toast .btn{margin:0;background:#000;color:#fff}
 @media(max-width:560px){.toast{bottom:76px;width:calc(100vw - 24px);justify-content:center}}
+
+.history-pill{background:rgba(255,215,130,.16);border-color:rgba(255,215,130,.65);color:#ffe1a1}
+.history-note{color:#ffe1a1;font-weight:600}
+#statsCard h3{margin:18px 0 4px;font-size:15px}

@@ -84,6 +84,19 @@ alter table public.bookings add column if not exists visitor_id text;
 alter table public.queue_entries add column if not exists done_at timestamptz;
 alter table public.bookings add column if not exists done_at timestamptz;
 -- Lịch riêng cũng có trạng thái đã xem xong (xuống mục Đã xem của quản trị).
+-- Bản final: cột mới (chạy lại an toàn)
+alter table public.packages add column if not exists deleted boolean default false;
+alter table public.queue_entries add column if not exists price_snapshot int;
+alter table public.queue_entries add column if not exists package_name_snapshot text;
+alter table public.queue_entries add column if not exists admin_note text default '';
+alter table public.queue_entries add column if not exists manual_order int default 0;
+alter table public.bookings add column if not exists price_snapshot int;
+alter table public.bookings add column if not exists package_name_snapshot text;
+alter table public.bookings add column if not exists admin_note text default '';
+alter table public.bookings add column if not exists confirmed_at timestamptz;
+alter table public.queue_entries drop constraint if exists queue_entries_status_check;
+alter table public.queue_entries add constraint queue_entries_status_check
+  check (status in ('waiting','confirmed','serving','done','skipped','cancelled'));
 alter table public.bookings drop constraint if exists bookings_status_check;
 alter table public.bookings add constraint bookings_status_check
   check (status in ('pending','confirmed','cancelled','done'));
@@ -111,7 +124,7 @@ create table if not exists public.settings (
 -- View công khai: CHỈ tên + loại + trạng thái. Tuyệt đối không đưa
 -- visitor_id, client_token, SĐT/Zalo, ngày sinh, câu hỏi ra view này.
 create or replace view public.public_queue as
-select id, display_name, type, status, created_at, confirmed_at
+select id, display_name, type, status, created_at, confirmed_at, manual_order
 from public.queue_entries
 where status in ('serving','confirmed')
    or (status = 'waiting' and type = 'free');
@@ -128,7 +141,7 @@ alter table public.settings enable row level security;
 -- Khách (anon): xem bảng giá/cài đặt/khung bận, gửi form. Không đọc được
 -- bảng queue_entries/bookings (chứa SĐT, ngày sinh, câu hỏi, bill).
 drop policy if exists pkg_read on public.packages;
-create policy pkg_read on public.packages for select using (true);
+create policy pkg_read on public.packages for select using (active and not coalesce(deleted,false));
 drop policy if exists pkg_admin on public.packages;
 create policy pkg_admin on public.packages for all
   using (public.is_admin()) with check (public.is_admin());
@@ -145,13 +158,25 @@ drop policy if exists set_admin_update on public.settings;
 create policy set_admin_update on public.settings for update
   using (public.is_admin()) with check (public.is_admin());
 drop policy if exists block_read on public.blocked_slots;
-create policy block_read on public.blocked_slots for select using (true);
+create policy block_read on public.blocked_slots for select using (public.is_admin());
 drop policy if exists block_admin on public.blocked_slots;
 create policy block_admin on public.blocked_slots for all
   using (public.is_admin()) with check (public.is_admin());
+create or replace function public.visitor_active_queue(p_visitor text)
+returns int language sql stable security definer set search_path = public as $$
+  select count(*)::int from public.queue_entries
+  where visitor_id = p_visitor and status in ('waiting','confirmed','serving');
+$$;
+create or replace function public.visitor_active_bookings(p_visitor text)
+returns int language sql stable security definer set search_path = public as $$
+  select count(*)::int from public.bookings
+  where visitor_id = p_visitor and status in ('pending','confirmed') and date >= current_date - 1;
+$$;
 drop policy if exists queue_insert on public.queue_entries;
 create policy queue_insert on public.queue_entries for insert
-  with check (status = 'waiting' and confirmed_at is null and (
+  with check (status = 'waiting' and confirmed_at is null
+    and coalesce(admin_note,'') = '' and coalesce(manual_order,0) = 0
+    and (visitor_id is null or public.visitor_active_queue(visitor_id) < 1) and (
     (type = 'free' and package_id is null and bill_path is null)
     or (type = 'paid' and package_id is not null
         and bill_path like client_token::text || '/%')));
@@ -161,12 +186,51 @@ create policy queue_admin on public.queue_entries for all
 drop policy if exists booking_insert on public.bookings;
 create policy booking_insert on public.bookings for insert
   with check (status = 'pending' and package_id is not null
+    and coalesce(admin_note,'') = ''
+    and (visitor_id is null or public.visitor_active_bookings(visitor_id) < 3)
     and bill_path like client_token::text || '/%'
     and date >= current_date - 1);
 drop policy if exists booking_admin on public.bookings;
 create policy booking_admin on public.bookings for all
   using (public.is_admin()) with check (public.is_admin());
-grant select on public.public_queue, public.public_booking_slots to anon, authenticated;
+create or replace view public.public_blocked_slots as
+select date, window_label from public.blocked_slots;
+grant select on public.public_queue, public.public_booking_slots, public.public_blocked_slots to anon, authenticated;
+
+-- Snapshot giá/tên gói tại thời điểm mua (server tự điền, khách không sửa được)
+create or replace function public.snapshot_queue_package()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.package_id is not null then
+    select price, name into new.price_snapshot, new.package_name_snapshot
+    from public.packages where id = new.package_id;
+  end if;
+  return new;
+end $$;
+drop trigger if exists trg_snapshot_queue on public.queue_entries;
+create trigger trg_snapshot_queue before insert on public.queue_entries
+  for each row execute function public.snapshot_queue_package();
+create or replace function public.snapshot_booking_package()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.package_id is not null then
+    select price + 20000, name into new.price_snapshot, new.package_name_snapshot
+    from public.packages where id = new.package_id;
+  end if;
+  return new;
+end $$;
+drop trigger if exists trg_snapshot_booking on public.bookings;
+create trigger trg_snapshot_booking before insert on public.bookings
+  for each row execute function public.snapshot_booking_package();
+-- Bù snapshot cho lượt cũ chưa có
+update public.queue_entries q set price_snapshot = p.price,
+  package_name_snapshot = p.name
+  from public.packages p
+  where q.package_id = p.id and q.price_snapshot is null;
+update public.bookings b set price_snapshot = p.price + 20000,
+  package_name_snapshot = p.name
+  from public.packages p
+  where b.package_id = p.id and b.price_snapshot is null;
 
 -- Chống trùng lịch ở tầng database: 2 khách bấm đặt cùng lúc, lịch chồng
 -- giờ nhau (kể cả khác giờ bắt đầu) chỉ 1 người đặt được.
@@ -189,11 +253,11 @@ create function public.get_my_status(p_token uuid)
 returns table(type text, status text, queue_position int)
 language sql security definer set search_path = public as $$
   with ordered as (
-    select client_token, type, status,
+    select client_token, type, status, manual_order,
       row_number() over (order by
         case when status='serving' then 0
              when type='paid' and status='confirmed' then 1 else 2 end,
-        coalesce(confirmed_at, created_at))::int as pos
+        coalesce(manual_order,0), coalesce(confirmed_at, created_at))::int as pos
     from public.queue_entries
     where status in ('serving','confirmed')
        or (status='waiting' and type='free')
@@ -211,6 +275,91 @@ language sql security definer set search_path = public as $$
   select status from public.bookings where client_token = p_token;
 $$;
 grant execute on function public.get_my_booking_status(uuid) to anon, authenticated;
+
+-- Khách tự hủy / sửa lượt của mình bằng token bí mật
+create or replace function public.cancel_my_entry(p_token uuid)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  update public.queue_entries set status='cancelled', done_at=now()
+  where client_token=p_token and status in ('waiting','confirmed');
+  get diagnostics n = row_count; return n > 0;
+end $$;
+create or replace function public.cancel_my_booking(p_token uuid)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  update public.bookings set status='cancelled', done_at=now()
+  where client_token=p_token and status in ('pending','confirmed');
+  get diagnostics n = row_count; return n > 0;
+end $$;
+create or replace function public.get_my_details(p_token uuid)
+returns table(kind text, display_name text, partner_name text, relationship text,
+  tiktok_name text, dob text, partner_dob text, question text, note text, contact text, status text)
+language sql security definer set search_path = public as $$
+  select 'queue', display_name, partner_name, relationship, tiktok_name, dob,
+    partner_dob, question, note, ''::text, status
+  from public.queue_entries where client_token=p_token
+  union all
+  select 'booking', display_name, partner_name, relationship, tiktok_name, dob,
+    partner_dob, question, note, contact, status
+  from public.bookings where client_token=p_token
+  limit 1;
+$$;
+create or replace function public.edit_my_entry(p_token uuid, p_display_name text,
+  p_partner_name text, p_relationship text, p_tiktok_name text, p_dob text,
+  p_partner_dob text, p_question text, p_note text)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if char_length(coalesce(p_display_name,'')) not between 1 and 80
+     or char_length(coalesce(p_relationship,'')) not between 1 and 160
+     or char_length(coalesce(p_tiktok_name,'')) not between 1 and 80
+     or char_length(coalesce(p_question,'')) not between 1 and 600
+     or char_length(coalesce(p_partner_name,'')) > 80
+     or char_length(coalesce(p_note,'')) > 400
+     or char_length(coalesce(p_dob,'')) > 40
+     or char_length(coalesce(p_partner_dob,'')) > 40 then
+    raise exception 'invalid_input';
+  end if;
+  update public.queue_entries set display_name=p_display_name,
+    partner_name=coalesce(p_partner_name,''), relationship=p_relationship,
+    tiktok_name=p_tiktok_name, dob=coalesce(p_dob,''),
+    partner_dob=coalesce(p_partner_dob,''), question=p_question,
+    note=coalesce(p_note,'')
+  where client_token=p_token and status in ('waiting','confirmed');
+  get diagnostics n = row_count; return n > 0;
+end $$;
+create or replace function public.edit_my_booking(p_token uuid, p_display_name text,
+  p_partner_name text, p_relationship text, p_tiktok_name text, p_dob text,
+  p_partner_dob text, p_question text, p_note text, p_contact text)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if char_length(coalesce(p_display_name,'')) not between 1 and 80
+     or char_length(coalesce(p_relationship,'')) not between 1 and 160
+     or char_length(coalesce(p_tiktok_name,'')) not between 1 and 80
+     or char_length(coalesce(p_question,'')) not between 1 and 600
+     or char_length(coalesce(p_partner_name,'')) > 80
+     or char_length(coalesce(p_note,'')) > 400
+     or char_length(coalesce(p_dob,'')) > 40
+     or char_length(coalesce(p_partner_dob,'')) > 40
+     or char_length(regexp_replace(coalesce(p_contact,''),'\D','','g')) < 9 then
+    raise exception 'invalid_input';
+  end if;
+  update public.bookings set display_name=p_display_name,
+    partner_name=coalesce(p_partner_name,''), relationship=p_relationship,
+    tiktok_name=p_tiktok_name, dob=coalesce(p_dob,''),
+    partner_dob=coalesce(p_partner_dob,''), question=p_question,
+    note=coalesce(p_note,''), contact=p_contact
+  where client_token=p_token and status in ('pending','confirmed');
+  get diagnostics n = row_count; return n > 0;
+end $$;
+grant execute on function public.cancel_my_entry(uuid) to anon, authenticated;
+grant execute on function public.cancel_my_booking(uuid) to anon, authenticated;
+grant execute on function public.get_my_details(uuid) to anon, authenticated;
+grant execute on function public.edit_my_entry(uuid,text,text,text,text,text,text,text,text) to anon, authenticated;
+grant execute on function public.edit_my_booking(uuid,text,text,text,text,text,text,text,text,text) to anon, authenticated;
 
 -- Bucket ảnh bill: riêng tư. Khách chỉ tải lên, admin mới xem được.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -246,7 +395,7 @@ insert into public.settings (key, value) values
  -- Ẩn câu chuyện = story 'false'::jsonb. TUYỆT ĐỐI không lưu SQL NULL vào
  -- cột value (jsonb NOT NULL): bản cũ gửi null khi ẩn nên database từ
  -- chối, khách vẫn thấy câu chuyện và quản trị không ẩn được.
- ('story','false'::jsonb)
+ ('story','false'::jsonb), ('avg_minutes','5'::jsonb)
 on conflict (key) do nothing;
 -- Dọn giá trị story cũ dạng 'null'::jsonb thành false cho nhất quán.
 update public.settings set value='false'::jsonb
@@ -262,4 +411,12 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 do $$ begin
   alter publication supabase_realtime add table public.blocked_slots;
+exception when duplicate_object then null; end $$;
+-- Hàng chờ/lịch: realtime chỉ tới được admin (RLS chặn anon đọc bảng gốc),
+-- khách vẫn cập nhật bằng polling thông minh.
+do $$ begin
+  alter publication supabase_realtime add table public.queue_entries;
+exception when duplicate_object then null; end $$;
+do $$ begin
+  alter publication supabase_realtime add table public.bookings;
 exception when duplicate_object then null; end $$;

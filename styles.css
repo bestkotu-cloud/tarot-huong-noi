@@ -170,3 +170,33 @@ footer{margin-top:8px}
     transition-duration:.01ms!important}
   html{scroll-behavior:auto}
 }
+
+/* ===== Bản final ===== */
+input::placeholder,textarea::placeholder{color:#a8adb1}
+.btn-danger{border-color:rgba(255,150,140,.7);color:#ffd9d2}
+.btn-small{min-height:44px}
+.rules{display:grid;gap:8px;padding-left:20px}
+.hp-field{position:absolute!important;left:-9999px!important;width:1px;height:1px;opacity:0;pointer-events:none}
+.admin-nav{position:sticky;top:0;z-index:4;display:flex;gap:6px;flex-wrap:wrap;
+  background:rgba(0,0,0,.92);padding:10px 0;border-bottom:1px solid var(--neon-dim)}
+.admin-nav button{min-height:44px;background:#0a0d0f;color:#fff;border:1px solid var(--neon-dim);
+  border-radius:999px;padding:8px 13px;font:inherit;cursor:pointer}
+.admin-nav button:hover{border-color:var(--neon)}
+.admin-tools,.admin-search{align-items:end;margin-top:10px}
+.admin-search label{display:grid;gap:5px;flex:1;min-width:180px}
+.inline-label{display:grid;gap:5px}
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+.stat{border:1px solid var(--neon-dim);border-radius:14px;padding:14px;background:var(--neon-faint)}
+.stat b{display:block;font-size:1.45rem}
+.chart{display:flex;align-items:flex-end;gap:6px;min-height:150px;padding-top:16px;overflow-x:auto}
+.chart-bar{flex:1;min-width:34px;display:flex;flex-direction:column;align-items:center;gap:6px}
+.chart-bar i{display:block;width:100%;min-height:3px;background:linear-gradient(180deg,#fff,var(--neon));
+  border-radius:8px 8px 0 0;box-shadow:0 0 14px var(--neon-dim)}
+.chart-bar span{font-size:.72rem;color:var(--muted);white-space:nowrap}
+.chart-bar em{font-style:normal;font-size:.72rem}
+.admin-item.pending-bill{border-color:var(--neon);box-shadow:0 0 24px var(--neon-dim);background:var(--neon-faint)}
+.admin-note{margin-top:10px}
+.toast{bottom:18px;display:flex;align-items:center;gap:10px;pointer-events:none}
+.toast.show{pointer-events:auto}
+.toast .btn{margin:0;background:#000;color:#fff}
+@media(max-width:560px){.toast{bottom:76px;width:calc(100vw - 24px);justify-content:center}}

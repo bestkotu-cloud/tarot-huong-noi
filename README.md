@@ -20,31 +20,54 @@ Mở `index.html` bằng trình duyệt. Khi `config.js` còn trống, web chạ
 Demo chỉ để xem giao diện — khách ở máy khác không thấy hàng chờ của nhau.
 Muốn dùng thật trên live thì làm 4 bước sau.
 
-## Cập nhật mới nhất (đã có web rồi thì làm phần này)
+## Bản FINAL — cập nhật mới nhất (đã có web rồi thì làm phần này)
 
-- **Đã xem + xem lại theo ngày:** bấm **Đã xem xong** là lượt đó thu nhỏ
-  xuống mục **Đã xem** bên dưới hàng chờ trong quản trị (mặc định gấp lại,
-  bấm mở ra). Trong đó câu chuyện gom theo từng ngày (giờ Việt Nam), chọn
-  ngày để xem lại từng hôm; lịch riêng xem xong cũng xuống đây. Chỉ quản
-  trị thấy, khách không xem được câu chuyện của người khác.
-- **Sửa lỗi không ẩn được câu chuyện:** bản cũ gửi giá trị rỗng xuống
-  database khi ẩn nên bị từ chối, khách vẫn thấy. Bản mới ẩn đúng cách và
-  luôn có thanh "Đang hiển thị câu chuyện" kèm nút **Ẩn hiển thị câu
-  chuyện** ở đầu trang quản trị mỗi khi đang hiển thị — kể cả sau khi tải
-  lại trang hay lượt đó đã xem xong.
-- **Hữu duyên cần follow + thả tim:** tab Hữu duyên có thông báo điều kiện
-  và ô tích "Mình đã follow kênh và thả tim trên live", chưa tích thì
-  không xếp hàng được. Phần mất phí không cần ô này.
-- **Donate mì tôm:** cuối trang khách có mục donate kèm mã QR, số MB Bank
-  64505997799 và nút copy số tài khoản.
+Bản final gồm toàn bộ rà soát + tính năng đã thống nhất:
 
-**Cách cập nhật web đang chạy:** up đè lên GitHub đúng 5 file đã thay đổi:
-`index.html`, `styles.css`, `app.js`, `supabase-setup.sql`, `README.md`
-(không cần up lại `config.js`, `logo.png`, `qr-thanh-toan.png`). Sau đó
-vào Supabase **SQL Editor**, dán toàn bộ `supabase-setup.sql` mới và bấm
-**Run** lại một lần — chạy lại an toàn, không mất dữ liệu, không nhân đôi
-bảng giá. Bước chạy lại SQL này là bắt buộc để mục Đã xem và nút ẩn câu
-chuyện hoạt động đúng trên web thật.
+- **Bảng giá:** nút **Xóa gói** (hỏi xác nhận; gói đã có khách mua sẽ ẩn
+  khỏi bảng giá/quản trị nhưng mục Đã xem vẫn giữ tên + giá lúc mua),
+  nút ↑↓ đổi thứ tự gói, gói mới tạo ở trạng thái **tắt** (sửa xong mới
+  tích Đang bán khách mới thấy), giá được lưu tại thời điểm khách mua.
+- **Chuông báo khách mới:** trong quản trị bấm **Bật chuông báo khách mới**
+  một lần đầu buổi live (trình duyệt bắt buộc bấm mới phát tiếng được).
+  Tiếng khác nhau cho hữu duyên / bill chờ xác nhận / lịch riêng mới, có
+  nút tắt tiếng, số đếm chờ xử lý và tiêu đề tab nhấp nháy khi có việc,
+  nút bật thông báo trình duyệt.
+- **Quản trị an toàn hơn:** bỏ qua khách / hủy lịch / bỏ chặn / đóng hàng /
+  xóa gói đều hỏi xác nhận, có nút **Hoàn tác** vài giây; nhãn trạng thái
+  tiếng Việt; bill chờ xác nhận được làm nổi bật; tìm khách theo tên/TikTok,
+  lọc trạng thái, ẩn/hiện lịch đã hủy, xem lại lượt đã bỏ qua/đã hủy trong
+  mục Đã xem; thanh điều hướng dính đầu trang quản trị.
+- **Thống kê:** hôm nay bao nhiêu lượt hữu duyên/mất phí/lịch riêng, tiền
+  ước tính, biểu đồ doanh thu 7/30 ngày, nút **Xuất CSV** (mở bằng Excel),
+  nút **Xóa bill cũ** hơn 30/90 ngày (giữ hồ sơ, chỉ xóa ảnh).
+- **Khách tự chủ hơn:** nút **Hủy lượt của tôi**, **Sửa thông tin** trước
+  khi tới lượt, ước lượng phút chờ (chỉnh số phút/lượt trong Cài đặt),
+  bật chuông + rung khi còn 2 người (rung chỉ Android), mục Quy định &
+  hỏi đáp, nút chia sẻ/copy link web để ghim live.
+- **Đổi thứ tự hàng chờ** bằng nút ↑ Lên / ↓ Xuống trong quản trị (khách
+  mất phí đã xác nhận vẫn đứng trước hữu duyên), **ghi chú riêng** cho
+  từng khách (khách không thấy), nút **Copy tin nhắc Zalo** cho lịch riêng.
+- **Chống spam:** ô bẫy bot ẩn, chờ 10 giây giữa hai lần gửi, giới hạn
+  lượt đang chờ theo trình duyệt ở cả giao diện lẫn database.
+- **Cài như app (PWA):** mở link web trên điện thoại, chọn "Thêm vào màn
+  hình chính" để mở như app. Cần file `manifest.json` + `sw.js` trên GitHub.
+
+**Cách cập nhật web đang chạy:** up đè/thêm lên GitHub đúng các file:
+`index.html`, `styles.css`, `app.js`, `supabase-setup.sql`, `README.md`,
+`manifest.json` (mới), `sw.js` (mới). `config.js` chỉ cần up lại nếu bạn
+muốn dùng Turnstile ở dưới (giá trị Supabase/TikTok giữ nguyên);
+`logo.png`, `qr-thanh-toan.png` không cần up lại. Sau đó vào Supabase
+**SQL Editor**, dán toàn bộ `supabase-setup.sql` mới và bấm **Run** lại
+một lần — bắt buộc cho bản final, chạy lại an toàn, không mất dữ liệu,
+không nhân đôi bảng giá.
+
+**Chống spam mạnh hơn (tùy chọn, không bắt buộc):** Cloudflare Turnstile
+miễn phí. Tạo widget tại Cloudflare Turnstile, lấy **Site Key** điền vào
+`TURNSTILE_SITE_KEY` trong `config.js` rồi up lại `config.js`. Để trống
+là tắt, web chạy bình thường. Lưu ý thật lòng: bản này mới kiểm tra
+Turnstile ở giao diện khách; kiểm tra chặt ở máy chủ cần thêm Supabase
+Edge Function + Secret Key, chưa gồm trong gói này.
 
 ---
 
@@ -102,12 +125,12 @@ vào `config.js` hay bất kỳ file nào sẽ up lên GitHub.
    - Chọn **Public**.
    - Bấm **Create repository**.
 2. Trong repo vừa tạo, bấm **uploading an existing file**
-   (hoặc **Add file → Upload files**). Kéo thả **toàn bộ 8 file** trong thư
+   (hoặc **Add file → Upload files**). Kéo thả **toàn bộ các file** trong thư
    mục này vào:
 
    ```
    index.html   styles.css   app.js   config.js
-   logo.png     qr-thanh-toan.png
+   logo.png     qr-thanh-toan.png   manifest.json   sw.js
    supabase-setup.sql   README.md
    ```
 

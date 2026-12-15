@@ -1,0 +1,15 @@
+{
+  "name": "Tarot hướng nội",
+  "short_name": "Tarot hướng nội",
+  "description": "Xếp hàng xem tarot hữu duyên, chi tiết trên live và đặt lịch xem riêng.",
+  "lang": "vi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    {"src": "logo.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "logo.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

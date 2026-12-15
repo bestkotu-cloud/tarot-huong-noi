@@ -40,6 +40,9 @@
         </nav>
         <section id="tab-free" class="card tabpane"><h2>Xếp hàng hữu duyên</h2>
           <p class="muted">Mỗi người 1 câu hỏi, hết người này đến người kia. Khách mất phí đã xác nhận bill sẽ được ưu tiên trước.</p>
+          <p class="follow-note">Điều kiện xem hữu duyên: bạn đã <strong>follow kênh</strong> và <strong>thả tim trên live</strong> nhé.
+            <a class="follow-link" href="https://www.tiktok.com/@dxt_98257" target="_blank" rel="noopener">Mở kênh TikTok @dxt_98257</a>
+            để follow và thả tim, rồi quay lại xếp hàng.</p>
           <p id="freeClosed" class="closed" hidden>Hiện tại hàng hữu duyên đang đóng. Bạn quay lại live sau nhé, hoặc chọn xem chi tiết / đặt lịch riêng.</p>
           <form id="freeForm" class="form"></form></section>
         <section id="tab-paid" class="card tabpane" hidden><h2>Xem chi tiết mất phí trên live</h2>
@@ -67,6 +70,13 @@
           <ol id="publicQueue" class="queue"></ol><p id="queueEmpty" class="muted">Chưa có ai trong hàng chờ.</p></section>
       </aside>
     </div>
+    <section class="card donate-card" id="donateCard">
+      <h2>Donate mì tôm 🍜</h2>
+      <p class="muted">Ủng hộ mình gói mì tôm để có sức xem tiếp nhé. Cảm ơn bạn đã ghé live và ủng hộ Tarot hướng nội!</p>
+      <img class="qr" src="qr-thanh-toan.png" alt="Mã QR chuyển khoản MB Bank để donate">
+      <p class="donate-account">MB Bank: <strong id="donateAccount">64505997799</strong></p>
+      <button id="copyDonate" class="btn btn-primary" type="button">Copy số tài khoản</button>
+    </section>
   </main>
   <main id="adminView" hidden>
     <section class="card" id="loginCard"><h2>Đăng nhập quản trị</h2>
@@ -79,8 +89,11 @@
     <section id="adminPanel" hidden>
       <div class="card"><h2>Quản trị Tarot hướng nội</h2><div class="row">
         <button id="toggleFree" class="btn" type="button"></button><button id="togglePaid" class="btn" type="button"></button>
-        <button id="hideStory" class="btn" type="button">Ẩn hiển thị câu chuyện</button>
         <button id="logoutBtn" class="btn btn-ghost" type="button">Đăng xuất</button></div>
+        <div id="storyStatusBar" class="story-status-bar" hidden>
+          <p>Đang hiển thị câu chuyện cho mọi người xem<span id="storyStatusName"></span>.</p>
+          <button id="hideStory" class="btn btn-primary" type="button">Ẩn hiển thị câu chuyện</button>
+        </div>
         <p><a href="#" class="backCustomer">← Xem giao diện khách</a></p></div>
       <section class="card story-chooser" id="storyChooser" hidden>
         <h2>Hiển thị cho mọi người — chọn phần sẽ hiện</h2>
@@ -100,6 +113,15 @@
         </div>
       </section>
       <section class="card"><h2>Hàng chờ (mất phí đã xác nhận lên trước)</h2><div id="adminQueue"></div></section>
+      <section class="card archive-card">
+        <details id="archiveDetails">
+          <summary class="archive-summary">Đã xem <span id="archiveCount" class="pill"></span></summary>
+          <p class="muted">Câu chuyện các lượt đã xem xong, gom theo ngày để xem lại từng hôm. Chỉ quản trị thấy mục này.</p>
+          <label class="archive-filter">Chọn ngày xem lại
+            <select id="archiveDate"><option value="">Tất cả các ngày</option></select></label>
+          <div id="adminArchive"></div>
+        </details>
+      </section>
       <section class="card"><h2>Lịch xem riêng</h2><div id="adminBookings"></div></section>
       <section class="card"><h2>Chặn ngày/giờ bận</h2>
         <form id="blockForm" class="form">

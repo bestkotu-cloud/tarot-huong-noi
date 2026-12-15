@@ -56,7 +56,7 @@ create table if not exists public.bookings (
   id uuid primary key default gen_random_uuid(),
   client_token uuid not null unique,
   status text not null default 'pending'
-    check (status in ('pending','confirmed','cancelled')),
+    check (status in ('pending','confirmed','cancelled','done')),
   date date not null check (date <= current_date + 90),
   window_label text not null check (window_label in ('01:00-04:00','19:00-21:00')),
   start_time text not null check (start_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'),
@@ -80,6 +80,13 @@ alter table public.queue_entries add column if not exists partner_dob text defau
 alter table public.queue_entries add column if not exists visitor_id text;
 alter table public.bookings add column if not exists partner_dob text default '';
 alter table public.bookings add column if not exists visitor_id text;
+-- Thời điểm xem xong, để quản trị xem lại câu chuyện theo từng ngày.
+alter table public.queue_entries add column if not exists done_at timestamptz;
+alter table public.bookings add column if not exists done_at timestamptz;
+-- Lịch riêng cũng có trạng thái đã xem xong (xuống mục Đã xem của quản trị).
+alter table public.bookings drop constraint if exists bookings_status_check;
+alter table public.bookings add constraint bookings_status_check
+  check (status in ('pending','confirmed','cancelled','done'));
 do $$ begin
   if exists (select 1 from information_schema.columns
              where table_schema='public' and table_name='queue_entries'
@@ -129,6 +136,13 @@ drop policy if exists set_read on public.settings;
 create policy set_read on public.settings for select using (true);
 drop policy if exists set_admin on public.settings;
 create policy set_admin on public.settings for all
+  using (public.is_admin()) with check (public.is_admin());
+-- Upsert cài đặt (hiện/ẩn câu chuyện, đóng/mở hàng) cần cả insert + update:
+drop policy if exists set_admin_insert on public.settings;
+create policy set_admin_insert on public.settings for insert
+  with check (public.is_admin());
+drop policy if exists set_admin_update on public.settings;
+create policy set_admin_update on public.settings for update
   using (public.is_admin()) with check (public.is_admin());
 drop policy if exists block_read on public.blocked_slots;
 create policy block_read on public.blocked_slots for select using (true);
@@ -229,8 +243,14 @@ insert into public.settings (key, value) values
  ('free_open','true'::jsonb), ('paid_open','true'::jsonb),
  ('tiktok_url','"https://www.tiktok.com/@dxt_98257"'::jsonb),
  ('payment_text','"MB Bank: 64505997799\nNội dung chuyển khoản: tên TikTok của bạn"'::jsonb),
- ('story','null'::jsonb)
+ -- Ẩn câu chuyện = story 'false'::jsonb. TUYỆT ĐỐI không lưu SQL NULL vào
+ -- cột value (jsonb NOT NULL): bản cũ gửi null khi ẩn nên database từ
+ -- chối, khách vẫn thấy câu chuyện và quản trị không ẩn được.
+ ('story','false'::jsonb)
 on conflict (key) do nothing;
+-- Dọn giá trị story cũ dạng 'null'::jsonb thành false cho nhất quán.
+update public.settings set value='false'::jsonb
+ where key='story' and value='null'::jsonb;
 
 -- Realtime cho cài đặt/bảng giá/khung bận (hàng chờ cập nhật bằng polling 5s
 -- + view công khai, vì view không phát realtime trực tiếp).

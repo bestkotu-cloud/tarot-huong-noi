@@ -20,6 +20,32 @@ Mở `index.html` bằng trình duyệt. Khi `config.js` còn trống, web chạ
 Demo chỉ để xem giao diện — khách ở máy khác không thấy hàng chờ của nhau.
 Muốn dùng thật trên live thì làm 4 bước sau.
 
+## Cập nhật mới nhất (đã có web rồi thì làm phần này)
+
+- **Đã xem + xem lại theo ngày:** bấm **Đã xem xong** là lượt đó thu nhỏ
+  xuống mục **Đã xem** bên dưới hàng chờ trong quản trị (mặc định gấp lại,
+  bấm mở ra). Trong đó câu chuyện gom theo từng ngày (giờ Việt Nam), chọn
+  ngày để xem lại từng hôm; lịch riêng xem xong cũng xuống đây. Chỉ quản
+  trị thấy, khách không xem được câu chuyện của người khác.
+- **Sửa lỗi không ẩn được câu chuyện:** bản cũ gửi giá trị rỗng xuống
+  database khi ẩn nên bị từ chối, khách vẫn thấy. Bản mới ẩn đúng cách và
+  luôn có thanh "Đang hiển thị câu chuyện" kèm nút **Ẩn hiển thị câu
+  chuyện** ở đầu trang quản trị mỗi khi đang hiển thị — kể cả sau khi tải
+  lại trang hay lượt đó đã xem xong.
+- **Hữu duyên cần follow + thả tim:** tab Hữu duyên có thông báo điều kiện
+  và ô tích "Mình đã follow kênh và thả tim trên live", chưa tích thì
+  không xếp hàng được. Phần mất phí không cần ô này.
+- **Donate mì tôm:** cuối trang khách có mục donate kèm mã QR, số MB Bank
+  64505997799 và nút copy số tài khoản.
+
+**Cách cập nhật web đang chạy:** up đè lên GitHub đúng 5 file đã thay đổi:
+`index.html`, `styles.css`, `app.js`, `supabase-setup.sql`, `README.md`
+(không cần up lại `config.js`, `logo.png`, `qr-thanh-toan.png`). Sau đó
+vào Supabase **SQL Editor**, dán toàn bộ `supabase-setup.sql` mới và bấm
+**Run** lại một lần — chạy lại an toàn, không mất dữ liệu, không nhân đôi
+bảng giá. Bước chạy lại SQL này là bắt buộc để mục Đã xem và nút ẩn câu
+chuyện hoạt động đúng trên web thật.
+
 ---
 
 ## Bước 1 — Tạo Supabase (kho dữ liệu + đăng nhập quản trị)
@@ -131,8 +157,9 @@ Xong hết là gắn link vào bio và ghim bình luận được rồi.
 
 ## Dùng trên live
 
-- **Khách hữu duyên:** nhập thông tin, 1 câu hỏi, vào hàng chờ, thấy còn
-  mấy người nữa tới mình; sắp tới lượt trang hiện nút mời vào live.
+- **Khách hữu duyên:** phải follow kênh và thả tim trên live, tích ô xác
+  nhận, nhập thông tin, 1 câu hỏi, vào hàng chờ, thấy còn mấy người nữa
+  tới mình; sắp tới lượt trang hiện nút mời vào live.
 - **Khách mất phí trên live:** chọn gói, quét QR chuyển khoản MB Bank
   64505997799, gửi ảnh bill. Bạn vào quản trị bấm **Xác nhận bill** là khách
   tự nhảy lên trước toàn bộ hàng hữu duyên (ai xác nhận trước, xem trước).
@@ -147,7 +174,11 @@ Xong hết là gắn link vào bio và ghim bình luận được rồi.
 - **"Hiển thị cho mọi người":** khi khách đồng ý cho mọi người cùng nghe câu
   chuyện, bấm nút này ở khách đó, tích chọn phần sẽ hiện (tên / tình trạng /
   câu chuyện / ghi chú — chỉ phần tích mới hiện), xem trước rồi xác nhận.
-  Khách đang mở link sẽ thấy ngay. Bấm **Ẩn hiển thị câu chuyện** để tắt.
+  Khách đang mở link sẽ thấy ngay. Khi đang hiển thị, đầu trang quản trị
+  luôn có thanh trạng thái kèm nút **Ẩn hiển thị câu chuyện** để tắt.
+- **Đã xem:** lượt xem xong tự xuống mục **Đã xem** dưới hàng chờ, gom
+  theo ngày để xem lại câu chuyện từng hôm (chỉ quản trị thấy).
+- **Donate mì tôm:** cuối trang khách, kèm QR + nút copy số tài khoản.
 
 Thông tin khách nhập: họ tên, ngày sinh ghi chữ tự do không bắt buộc
 ("1998" hay "không nhớ" đều được), họ tên + ngày sinh người ấy nếu có,

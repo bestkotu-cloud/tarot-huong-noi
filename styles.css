@@ -307,3 +307,9 @@ details.admin-note textarea{margin:8px 0}
   .admin-actions-primary .btn{flex:1 1 100%}
   .follow-check .check-text{font-size:1.05rem}
 }
+
+/* Tab quản trị to, rõ, dễ bấm lúc live */
+.admin-tabs{gap:10px;padding:12px 0}
+.admin-tabs button{min-height:56px;font-size:1.05rem;font-weight:650;border-radius:999px;padding:12px 18px;border:1px solid var(--neon-soft);background:rgba(10,13,15,.95);color:#fff;cursor:pointer;box-shadow:0 0 14px var(--neon-faint)}
+.admin-tabs button.active{background:#fff;color:#000;border-color:#fff;box-shadow:0 0 24px var(--neon-soft)}
+.admin-tabs button:active{transform:scale(.98)}

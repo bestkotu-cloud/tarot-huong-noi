@@ -20,7 +20,34 @@ Mở `index.html` bằng trình duyệt. Khi `config.js` còn trống, web chạ
 Demo chỉ để xem giao diện — khách ở máy khác không thấy hàng chờ của nhau.
 Muốn dùng thật trên live thì làm 4 bước sau.
 
-## Bản sửa xóa gói + lịch sử khách + thống kê truy cập (mới nhất)
+## Bản sửa giao diện điện thoại + quản trị theo tab (mới nhất)
+
+- **Ô tích follow + thả tim rõ trên điện thoại:** ô vuông lớn 32px, cả dòng
+  bấm được, chưa tích hiện "Chưa tích", tích rồi nền trắng dấu ✓ đen và
+  hiện "✓ Đã tích". Các ô tích khác (chọn phần hiển thị câu chuyện, Đang
+  bán, Hiện lịch đã hủy) cũng dùng ô lớn tương tự.
+- **Đặt xong nhảy sang tab Hàng chờ:** khách xếp hàng hữu duyên, gửi bill
+  xem chi tiết hoặc đặt lịch riêng xong, trang tự chuyển sang tab
+  **Hàng chờ**, hiện thẻ "Lượt của bạn" kèm vị trí và danh sách hàng chờ
+  ngay, không phải tự tìm.
+- **Quản trị đỡ rối lúc live:** mở quản trị mặc định chỉ hiện tab
+  **🔴 Live · Hàng chờ** (hàng chờ chữ to, số thứ tự lớn, bill chờ xác
+  nhận nổi bật, nút Gọi/Đã xem xong/Xác nhận bill to, thanh ẩn câu
+  chuyện và chuông luôn ở trên). Các mục còn lại nằm trong tab riêng:
+  **Lịch riêng** (kèm số lịch chờ), **Đã xem**, **Thống kê**,
+  **Bảng giá**, **Thiết lập** (cài đặt, chặn ngày bận, xuất CSV, dọn
+  bill) — bấm tab nào mới hiện mục đó. Tab đang mở được nhớ trong phiên
+  và không bị nhảy khi trang tự cập nhật.
+- Đã rà soát hồi quy toàn bộ tính năng khách + quản trị (124 kiểm tra tự
+  động) và sửa thêm: thông báo lỗi ảnh bill hiện đúng nguyên nhân, hoàn
+  tác hủy lịch, đổi thứ tự gói hiện đúng ngay.
+
+**Cách cập nhật:** up đè lên GitHub 4 file: `index.html`, `styles.css`,
+`app.js`, `README.md`. Không cần up lại `config.js`, `logo.png`,
+`qr-thanh-toan.png`, `manifest.json`, `sw.js`, và **không cần chạy lại
+SQL** cho bản này.
+
+## Bản sửa xóa gói + lịch sử khách + thống kê truy cập (trước đó)
 
 - **Sửa lỗi ấn Xóa gói hiện thông báo nhưng gói vẫn còn:** nguyên nhân là
   nút Xóa vừa bấm còn đang được chọn (focus) trong khung bảng giá nên cơ

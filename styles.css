@@ -204,3 +204,106 @@ input::placeholder,textarea::placeholder{color:#a8adb1}
 .history-pill{background:rgba(255,215,130,.16);border-color:rgba(255,215,130,.65);color:#ffe1a1}
 .history-note{color:#ffe1a1;font-weight:600}
 #statsCard h3{margin:18px 0 4px;font-size:15px}
+
+/* ===== Sửa giao diện: checkbox rõ trên điện thoại, tab hàng chờ, quản trị theo tab ===== */
+[hidden]{display:none!important}
+/* Checkbox lớn, nhìn rõ đã tích hay chưa trên điện thoại.
+   Ô trống: viền neon, nền đen. Đã tích: nền trắng phát sáng + dấu ✓ đen to. */
+.check{display:flex!important;align-items:center;gap:14px;min-height:52px;cursor:pointer;
+  padding:8px 12px;border-radius:12px;border:1px solid transparent;
+  transition:border-color .25s,background .25s,box-shadow .25s}
+.check input[type="checkbox"]{
+  appearance:none;-webkit-appearance:none;
+  width:32px;height:32px;min-width:32px;min-height:32px;flex:none;margin:0;
+  border:2px solid var(--neon-soft);border-radius:9px;background:#050708;
+  cursor:pointer;position:relative;
+  transition:background .2s,border-color .2s,box-shadow .2s,transform .15s}
+.check input[type="checkbox"]:checked{
+  background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 12.5l5.2 5.2L20 6.8' fill='none' stroke='%23000' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/24px 24px no-repeat;
+  border-color:#fff;box-shadow:0 0 16px var(--neon-soft)}
+.check input[type="checkbox"]:active{transform:scale(.92)}
+.check input[type="checkbox"]:focus-visible{outline:3px solid var(--neon);outline-offset:3px}
+.check:has(input[type="checkbox"]:checked){border-color:var(--neon-soft);background:var(--neon-faint)}
+.check>span{font-size:1.02rem;line-height:1.4}
+.follow-check{min-height:64px;padding:12px 16px;border:2px solid var(--neon-dim)}
+.follow-check .check-text{font-size:1.12rem;font-weight:650}
+.follow-check .check-state{margin-left:auto;font-size:.92rem;font-weight:700;color:var(--muted);white-space:nowrap}
+.follow-check .check-state::after{content:"Chưa tích"}
+.follow-check:has(input:checked){border-color:var(--neon);box-shadow:0 0 20px var(--neon-dim)}
+.follow-check:has(input:checked) .check-state{color:var(--neon)}
+.follow-check:has(input:checked) .check-state::after{content:"✓ Đã tích"}
+.form>.follow-check{grid-column:1/-1}
+
+/* Khách: tách các khối rõ hơn, chữ vị trí hàng chờ to hơn */
+.card{margin:22px 0}
+.layout{gap:22px}
+.tabs{gap:6px}
+.tab{font-size:.98rem}
+.position{font-size:1.65rem;line-height:1.3}
+.my-card .eyebrow{font-size:.85rem}
+.queue li{min-height:58px;padding:12px 14px}
+.queue .num{width:38px;height:38px;font-size:1.05rem}
+.queue-name{font-size:1.08rem;font-weight:600}
+.my-card.flash-highlight{animation:flashCard 1.3s var(--ease) 2}
+@keyframes flashCard{0%,100%{box-shadow:0 0 18px var(--neon-faint)}
+  50%{box-shadow:0 0 0 2px var(--neon),0 0 38px var(--neon-soft)}}
+
+/* Quản trị theo tab: Live chỉ hàng chờ, mục khác bấm tab mới hiện */
+.admin-header{margin-bottom:14px}
+.admin-header h2{font-size:1.45rem}
+.admin-live-tools .btn{min-height:50px;font-size:1rem}
+.admin-back{margin:8px 0 0}
+.admin-tabs{position:sticky;top:0;z-index:6;display:flex;gap:8px;flex-wrap:wrap;
+  background:rgba(0,0,0,.94);padding:12px 0 10px;margin-top:14px;
+  border-top:1px solid var(--neon-dim);border-bottom:1px solid var(--neon-dim)}
+.admin-tabs button{flex:1 1 auto;min-height:52px;background:#0a0d0f;color:#ddd;
+  border:1px solid var(--neon-dim);border-radius:14px;padding:10px 12px;
+  font:inherit;font-size:1rem;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  transition:background .25s,color .25s,border-color .25s,box-shadow .25s}
+.admin-tabs button:hover{border-color:var(--neon-soft);color:#fff}
+.admin-tabs button.active{background:#fff;color:#000;font-weight:700;border-color:#fff;
+  box-shadow:0 0 20px var(--neon-soft)}
+.admin-tabs .pill{margin-left:0}
+.admin-pane{animation:paneIn .35s var(--ease) both}
+.admin-pane .card{margin:18px 0}
+.admin-pane h2{font-size:1.4rem;margin-bottom:.35em}
+.admin-search{margin:14px 0 18px;gap:12px}
+.admin-search label{font-size:1rem}
+.admin-search input,.admin-search select{min-height:50px;font-size:1.02rem}
+
+/* Thẻ khách lúc live: chữ to, tách khối rõ, nút chính to */
+.live-item{padding:18px;margin:16px 0;border-radius:16px;background:rgba(255,255,255,.025)}
+.live-head{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.live-num{width:46px;height:46px;font-size:1.25rem}
+.admin-name{font-size:1.45rem;line-height:1.25;overflow-wrap:anywhere}
+.status-pill{font-size:.9rem;padding:4px 12px}
+.pkg-badge{display:inline-block;margin:10px 0 2px;padding:5px 12px;border-radius:999px;
+  border:1px solid var(--neon-soft);background:var(--neon-faint);
+  font-weight:700;font-size:1.02rem}
+.admin-question{font-size:1.18rem;line-height:1.5;margin:10px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.live-item .meta{font-size:1rem;line-height:1.65;color:#d5d8da;
+  border-top:1px solid rgba(255,255,255,.12);padding-top:10px;margin-top:6px}
+.live-item .bill{max-width:280px;margin:12px 0}
+.admin-actions-primary{gap:10px;margin-top:14px}
+.admin-actions-primary .btn{min-height:54px;font-size:1.08rem;padding:12px 22px;margin:0}
+.admin-actions-secondary{gap:8px;margin-top:10px;
+  border-top:1px dashed rgba(255,255,255,.14);padding-top:12px}
+.admin-actions-secondary .btn{margin:0}
+.live-item.serving-now{border-color:var(--neon);box-shadow:0 0 30px var(--neon-dim)}
+details.admin-note{margin-top:14px;border:1px solid rgba(255,255,255,.14);
+  border-radius:12px;padding:10px 14px}
+details.admin-note summary{cursor:pointer;min-height:40px;display:flex;align-items:center;
+  color:var(--muted);font-size:.98rem}
+details.admin-note textarea{margin:8px 0}
+.pkg-row{gap:12px;padding:16px;margin:14px 0}
+.stat b{font-size:1.7rem}
+@media(max-width:560px){
+  .card{margin:18px 0;padding:18px 15px}
+  .tab{font-size:.88rem}
+  .admin-tabs button{flex:1 1 30%;font-size:.94rem;min-height:50px;padding:8px 6px}
+  .admin-name{font-size:1.3rem}
+  .admin-question{font-size:1.12rem}
+  .admin-actions-primary .btn{flex:1 1 100%}
+  .follow-check .check-text{font-size:1.05rem}
+}

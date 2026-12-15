@@ -45,10 +45,14 @@
     <div class="layout">
       <div class="layout-main">
         <nav class="tabs" role="tablist" aria-label="Chọn hình thức xem">
+          <button class="tab" data-tab="queue" type="button" role="tab" aria-selected="false">Hàng chờ</button>
           <button class="tab active" data-tab="free" type="button" role="tab" aria-selected="true">Hữu duyên</button>
           <button class="tab" data-tab="paid" type="button" role="tab" aria-selected="false">Chi tiết trên live</button>
           <button class="tab" data-tab="private" type="button" role="tab" aria-selected="false">Đặt lịch riêng</button>
         </nav>
+        <section id="tab-queue" class="card tabpane queue-tabpane" hidden><h2>Hàng chờ hiện tại</h2>
+          <p class="muted">Bạn đang ở trong hàng chờ. Chỉ hiện tên và loại lượt xem, thông tin riêng không hiển thị công khai.</p>
+          <ol id="publicQueueTab" class="queue"></ol><p id="queueEmptyTab" class="muted">Đang tải hàng chờ…</p></section>
         <section id="tab-free" class="card tabpane"><h2>Xếp hàng hữu duyên</h2>
           <p class="muted">Mỗi người 1 câu hỏi, hết người này đến người kia. Khách mất phí đã xác nhận bill sẽ được ưu tiên trước.</p>
           <p class="follow-note">Điều kiện xem hữu duyên: bạn đã <strong>follow kênh</strong> và <strong>thả tim trên live</strong> nhé.
@@ -114,56 +118,33 @@
         <button class="btn btn-primary" type="submit">Đăng nhập</button>
       </form><p><a href="#" class="backCustomer">← Về giao diện khách</a></p></section>
     <section id="adminPanel" hidden>
-      <div class="card"><h2>Quản trị Tarot hướng nội</h2><div class="row">
-        <button id="toggleFree" class="btn" type="button"></button><button id="togglePaid" class="btn" type="button"></button>
-        <button id="logoutBtn" class="btn btn-ghost" type="button">Đăng xuất</button></div>
+      <div class="card admin-header"><h2>Quản trị Tarot hướng nội</h2>
+        <div class="row admin-live-tools">
+          <button id="toggleFree" class="btn" type="button"></button><button id="togglePaid" class="btn" type="button"></button>
+          <button id="soundToggle" class="btn" type="button">Bật chuông báo khách mới</button>
+          <button id="logoutBtn" class="btn btn-ghost" type="button">Đăng xuất</button></div>
         <div id="storyStatusBar" class="story-status-bar" hidden>
           <p>Đang hiển thị câu chuyện cho mọi người xem<span id="storyStatusName"></span>.</p>
           <button id="hideStory" class="btn btn-primary" type="button">Ẩn hiển thị câu chuyện</button>
         </div>
-        <p><a href="#" class="backCustomer">← Xem giao diện khách</a></p>
-        <nav class="admin-nav" aria-label="Điều hướng quản trị">
-          <button type="button" data-scroll="adminQueueCard">Hàng chờ <span id="pendingBadge" class="pill paid" hidden></span></button>
-          <button type="button" data-scroll="archiveCard">Đã xem</button><button type="button" data-scroll="adminBookingsCard">Lịch riêng</button>
-          <button type="button" data-scroll="statsCard">Thống kê</button><button type="button" data-scroll="packagesCard">Bảng giá</button><button type="button" data-scroll="settingsCard">Cài đặt</button>
+        <p class="admin-back"><a href="#" class="backCustomer">← Xem giao diện khách</a></p>
+        <nav class="admin-tabs" role="tablist" aria-label="Mục quản trị">
+          <button type="button" role="tab" data-admin-tab="live" aria-selected="true">🔴 Live · Hàng chờ <span id="pendingBadge" class="pill paid" hidden></span></button>
+          <button type="button" role="tab" data-admin-tab="bookings" aria-selected="false">Lịch riêng <span id="bookingBadge" class="pill paid" hidden></span></button>
+          <button type="button" role="tab" data-admin-tab="archive" aria-selected="false">Đã xem</button>
+          <button type="button" role="tab" data-admin-tab="stats" aria-selected="false">Thống kê</button>
+          <button type="button" role="tab" data-admin-tab="packages" aria-selected="false">Bảng giá</button>
+          <button type="button" role="tab" data-admin-tab="settings" aria-selected="false">Thiết lập</button>
         </nav>
-        <div class="row admin-tools">
-          <button id="soundToggle" class="btn btn-small" type="button">Bật chuông báo khách mới</button>
-          <button id="notifyBtn" class="btn btn-small" type="button">Bật thông báo trình duyệt</button>
-          <button id="exportCsv" class="btn btn-small" type="button">Xuất CSV</button>
-          <label class="inline-label">Dọn bill cũ hơn
-            <select id="billCleanupDays"><option value="30">30 ngày</option><option value="90">90 ngày</option></select></label>
-          <button id="cleanupBills" class="btn btn-small" type="button">Xóa bill cũ</button>
-        </div>
-        <div class="row admin-search">
-          <label>Tìm khách<input id="adminSearch" placeholder="Tên hoặc TikTok"></label>
-          <label>Lọc trạng thái<select id="adminStatusFilter">
-            <option value="">Tất cả</option><option value="waiting">Đang chờ</option>
-            <option value="pending-bill">Chờ xác nhận bill</option><option value="confirmed">Đã xác nhận</option>
-            <option value="serving">Đang xem</option><option value="done">Đã xem</option>
-            <option value="skipped">Đã bỏ qua</option><option value="cancelled">Đã hủy</option>
-          </select></label>
-          <label class="check"><input type="checkbox" id="showCancelledBookings"> Hiện lịch đã hủy</label>
-        </div>
       </div>
-      <section class="card" id="statsCard"><h2>Thống kê</h2>
-        <div id="adminStats" class="stats-grid"></div>
-        <div class="row"><button class="btn btn-small chart-range" data-days="7" type="button">7 ngày</button>
-        <button class="btn btn-small chart-range" data-days="30" type="button">30 ngày</button></div>
-        <h3>Biểu đồ doanh thu ước tính</h3>
-        <div id="revenueChart" class="chart" aria-label="Biểu đồ doanh thu"></div>
-        <h3>Biểu đồ lượt truy cập trang</h3>
-        <div id="trafficChart" class="chart" aria-label="Biểu đồ lượt truy cập"></div>
-        <p class="muted">Lượt truy cập chỉ đếm khách vào trang khách (không tính trang quản trị), mỗi trình duyệt tính 1 lượt trong 30 phút, không lưu địa chỉ IP.</p>
-      </section>
       <section class="card story-chooser" id="storyChooser" hidden>
         <h2>Hiển thị cho mọi người — chọn phần sẽ hiện</h2>
         <p class="muted">Chỉ những phần bạn tích chọn mới hiện trên giao diện khách. Bỏ tích phần nào, khách sẽ không thấy phần đó.</p>
         <div class="form">
-          <label class="check"><input type="checkbox" id="storyFieldName" checked> Tên khách</label>
-          <label class="check"><input type="checkbox" id="storyFieldRelationship" checked> Tình trạng mối quan hệ</label>
-          <label class="check"><input type="checkbox" id="storyFieldQuestion" checked> Câu chuyện / câu hỏi</label>
-          <label class="check"><input type="checkbox" id="storyFieldNote"> Ghi chú</label>
+          <label class="check"><input type="checkbox" id="storyFieldName" checked><span>Tên khách</span></label>
+          <label class="check"><input type="checkbox" id="storyFieldRelationship" checked><span>Tình trạng mối quan hệ</span></label>
+          <label class="check"><input type="checkbox" id="storyFieldQuestion" checked><span>Câu chuyện / câu hỏi</span></label>
+          <label class="check"><input type="checkbox" id="storyFieldNote"><span>Ghi chú</span></label>
         </div>
         <div class="story-preview"><p class="eyebrow">Xem trước như khách thấy</p>
           <h3 id="storyPreviewName"></h3><p id="storyPreviewStatus" class="muted"></p>
@@ -173,7 +154,24 @@
           <button id="storyCancel" class="btn btn-ghost" type="button">Hủy</button>
         </div>
       </section>
-      <section class="card" id="adminQueueCard"><h2>Hàng chờ (mất phí đã xác nhận lên trước)</h2><div id="adminQueue"></div></section>
+      <div class="admin-pane" data-admin-pane="live">
+      <section class="card" id="adminQueueCard"><h2>Hàng chờ đang live</h2><p class="muted">Mất phí đã xác nhận bill lên trước hàng hữu duyên. Bill chờ xác nhận được làm nổi bật.</p>
+        <div class="row admin-search">
+          <label>Tìm khách<input id="adminSearch" placeholder="Tên hoặc TikTok"></label>
+          <label>Lọc trạng thái<select id="adminStatusFilter">
+            <option value="">Tất cả</option><option value="waiting">Đang chờ</option>
+            <option value="pending-bill">Chờ xác nhận bill</option><option value="confirmed">Đã xác nhận</option>
+            <option value="serving">Đang xem</option><option value="done">Đã xem</option>
+            <option value="skipped">Đã bỏ qua</option><option value="cancelled">Đã hủy</option>
+          </select></label>
+        </div>
+<div id="adminQueue"></div></section>
+      </div>
+      <div class="admin-pane" data-admin-pane="bookings" hidden>
+      <section class="card" id="adminBookingsCard"><h2>Lịch xem riêng</h2>
+        <label class="check"><input type="checkbox" id="showCancelledBookings"><span>Hiện lịch đã hủy</span></label><div id="adminBookings"></div></section>
+      </div>
+      <div class="admin-pane" data-admin-pane="archive" hidden>
       <section class="card archive-card" id="archiveCard">
         <details id="archiveDetails">
           <summary class="archive-summary">Đã xem <span id="archiveCount" class="pill"></span></summary>
@@ -192,21 +190,46 @@
           <div id="adminArchive"></div>
         </details>
       </section>
-      <section class="card" id="adminBookingsCard"><h2>Lịch xem riêng</h2><div id="adminBookings"></div></section>
-      <section class="card"><h2>Chặn ngày/giờ bận</h2>
+      </div>
+      <div class="admin-pane" data-admin-pane="stats" hidden>
+      <section class="card" id="statsCard"><h2>Thống kê</h2>
+        <div id="adminStats" class="stats-grid"></div>
+        <div class="row"><button class="btn btn-small chart-range" data-days="7" type="button">7 ngày</button>
+        <button class="btn btn-small chart-range" data-days="30" type="button">30 ngày</button></div>
+        <h3>Biểu đồ doanh thu ước tính</h3>
+        <div id="revenueChart" class="chart" aria-label="Biểu đồ doanh thu"></div>
+        <h3>Biểu đồ lượt truy cập trang</h3>
+        <div id="trafficChart" class="chart" aria-label="Biểu đồ lượt truy cập"></div>
+        <p class="muted">Lượt truy cập chỉ đếm khách vào trang khách (không tính trang quản trị), mỗi trình duyệt tính 1 lượt trong 30 phút, không lưu địa chỉ IP.</p>
+      </section>
+      </div>
+      <div class="admin-pane" data-admin-pane="packages" hidden>
+      <section class="card" id="packagesCard"><h2>Bảng giá</h2><div id="adminPackages"></div>
+        <button id="addPackage" class="btn" type="button">+ Thêm gói</button></section>
+      </div>
+      <div class="admin-pane" data-admin-pane="settings" hidden>
+      <section class="card" id="settingsCard"><h2>Cài đặt</h2><form id="settingsForm" class="form">
+        <label>Link live TikTok<input name="tiktok_url" placeholder="https://www.tiktok.com/@.../live"></label>
+        <label>Thông tin thanh toán<textarea name="payment_text" rows="4"></textarea></label>
+        <label>Phút ước lượng mỗi lượt (hiện cho khách)<input name="avg_minutes" type="number" min="1" max="60" step="1"></label>
+        <button class="btn btn-primary" type="submit">Lưu cài đặt</button></form></section>
+      <section class="card" id="blockCard"><h2>Chặn ngày/giờ bận</h2>
         <form id="blockForm" class="form">
           <label>Ngày<input name="date" type="date" required></label>
           <label>Khung<select name="window"><option value="">Cả ngày</option><option value="01:00-04:00">01:00–04:00 sáng</option><option value="19:00-21:00">19:00–21:00</option></select></label>
           <label>Ghi chú<input name="note" placeholder="Ví dụ: bận việc"></label>
           <button class="btn btn-primary" type="submit">Chặn khung này</button></form>
         <div id="adminBlocks"></div></section>
-      <section class="card" id="packagesCard"><h2>Bảng giá</h2><div id="adminPackages"></div>
-        <button id="addPackage" class="btn" type="button">+ Thêm gói</button></section>
-      <section class="card" id="settingsCard"><h2>Cài đặt</h2><form id="settingsForm" class="form">
-        <label>Link live TikTok<input name="tiktok_url" placeholder="https://www.tiktok.com/@.../live"></label>
-        <label>Thông tin thanh toán<textarea name="payment_text" rows="4"></textarea></label>
-        <label>Phút ước lượng mỗi lượt (hiện cho khách)<input name="avg_minutes" type="number" min="1" max="60" step="1"></label>
-        <button class="btn btn-primary" type="submit">Lưu cài đặt</button></form></section>
+      <section class="card" id="adminToolsCard"><h2>Công cụ &amp; dữ liệu</h2>
+        <div class="row admin-tools">
+          <button id="notifyBtn" class="btn" type="button">Bật thông báo trình duyệt</button>
+          <button id="exportCsv" class="btn" type="button">Xuất CSV</button>
+          <label class="inline-label">Dọn bill cũ hơn
+            <select id="billCleanupDays"><option value="30">30 ngày</option><option value="90">90 ngày</option></select></label>
+          <button id="cleanupBills" class="btn" type="button">Xóa bill cũ</button>
+        </div>
+      </section>
+      </div>
     </section>
   </main>
   <div id="toast" class="toast" role="status"><span id="toastText"></span><button id="toastAction" class="btn btn-small" type="button" hidden></button></div>

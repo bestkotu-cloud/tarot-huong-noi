@@ -24,7 +24,7 @@ const statusVi=(e)=> e&&e.type==="paid"&&e.status==="waiting" ? "Đang chờ bil
 /* Không bao giờ hiện lỗi tiếng Anh thô cho khách/quản trị. */
 function friendlyError(err){
  const m=String((err&&err.message)||err||"");
- if(/^(Bạn|Hiện tại|Khung|Đăng nhập|Email|Giá|Tên gói|Ngày|Link|Đã|Không thể|Mật khẩu)/.test(m))return m;
+ if(/[àáâãèéêìíòóôõùúýăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i.test(m))return m;
  if(/invalid login|invalid credentials/i.test(m))return "Đăng nhập không được: kiểm tra lại email/mật khẩu nhé.";
  if(/exclusion|overlap|duplicate|unique|conflict/i.test(m))return "Khung giờ này vừa có người đặt, bạn chọn khung khác nhé.";
  if(/quota|storage/i.test(m))return "Bộ nhớ trình duyệt đã đầy, bạn thử lại sau nhé.";
@@ -319,7 +319,7 @@ function buildForms(){
   if(el.type==="checkbox")savedChecked[el.closest("form").id+":"+el.name]=el.checked;
   else if(el.type!=="file"&&el.value)saved[el.closest("form").id+":"+el.name]=el.value;});
  $("#freeForm").innerHTML=personFields("free")+
-  `<label class="check follow-check"><input type="checkbox" name="follow_done"> Mình đã follow kênh và thả tim trên live</label>`+
+  `<label class="check follow-check"><input type="checkbox" name="follow_done"><span class="check-text">Mình đã follow kênh và thả tim trên live</span><span class="check-state" aria-hidden="true"></span></label>`+
   honeypotHtml+turnstileHtml+`<button class="btn btn-primary" type="submit">Vào hàng hữu duyên</button>`;
  $("#paidForm").innerHTML=
   `<label>Chọn gói *<select name="package_id" required>${packageOptions(false)}</select></label>`+
@@ -450,10 +450,15 @@ function renderCustomer(force){
  $("#freeForm").querySelector("button[type=submit]").disabled=!settings.free_open;
  $("#paidClosed").hidden=!!settings.paid_open;
  $("#paidForm").querySelector("button[type=submit]").disabled=!settings.paid_open;
- $("#queueEmpty").hidden=publicQueue.length>0;
- $("#publicQueue").innerHTML=publicQueue.map((e,i)=>
-  `<li><span class="num">${i+1}</span><span>${esc(e.display_name)}${e.status==="serving"?" · đang xem":""}</span>
+ const queueHtml=publicQueue.map((e,i)=>
+  `<li><span class="num">${i+1}</span><span class="queue-name">${esc(e.display_name)}${e.status==="serving"?" · đang xem":""}</span>
    <span class="pill ${e.type==="paid"?"paid":""}">${e.type==="paid"?"Mất phí":"Hữu duyên"}</span></li>`).join("");
+ $("#queueEmpty").hidden=publicQueue.length>0;
+ $("#publicQueue").innerHTML=queueHtml;
+ const qt=$("#publicQueueTab"),qe=$("#queueEmptyTab");
+ if(qt)qt.innerHTML=queueHtml;
+ if(qe){qe.hidden=publicQueue.length>0;qe.textContent="Chưa có ai trong hàng chờ.";}
+ if(!publicQueue.length)$("#queueEmpty").textContent="Chưa có ai trong hàng chờ.";
  if($("#pvSlots"))renderSlots();
 }
 /* Câu chuyện hiển thị: chỉ hiện đúng phần quản trị đã tích chọn.
@@ -530,19 +535,31 @@ $("#storyConfirm").addEventListener("click",async()=>{
 });
 document.querySelector(".tabs").addEventListener("keydown",e=>{
  if(!["ArrowLeft","ArrowRight"].includes(e.key))return;
- const tabs=[...document.querySelectorAll(".tab")];
+ const tabs=[...document.querySelectorAll(".tabs .tab")];
  const i=tabs.findIndex(t=>t.classList.contains("active"));
  const next=tabs[(i+(e.key==="ArrowRight"?1:-1)+tabs.length)%tabs.length];
  next.focus();next.click();});
-document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>{
- document.querySelectorAll(".tab").forEach(x=>{
-  x.classList.toggle("active",x===t);x.setAttribute("aria-selected",x===t?"true":"false");});
- ["free","paid","private"].forEach(k=>{
-  const pane=$("#tab-"+k),show=k===t.dataset.tab;
-  pane.hidden=!show;
+function activateCustomerTab(name){
+ document.querySelectorAll(".tabs .tab").forEach(x=>{
+  const on=x.dataset.tab===name;
+  x.classList.toggle("active",on);x.setAttribute("aria-selected",on?"true":"false");});
+ ["queue","free","paid","private"].forEach(k=>{
+  const pane=$("#tab-"+k);if(!pane)return;
+  const show=k===name;pane.hidden=!show;
   if(show){pane.classList.remove("pane-enter");void pane.offsetWidth;pane.classList.add("pane-enter");}
  });
-}));
+}
+/* Đặt xong là nhảy thẳng sang tab Hàng chờ để khách thấy vị trí của mình,
+   không phải tự tìm. Thẻ "Lượt của bạn" được làm nổi bật vài giây. */
+function showQueueAfterSubmit(){
+ activateCustomerTab("queue");
+ const card=$("#myCard");
+ card.classList.remove("flash-highlight");void card.offsetWidth;
+ card.classList.add("flash-highlight");
+ setTimeout(()=>card.classList.remove("flash-highlight"),2600);
+ card.scrollIntoView({behavior:"smooth",block:"start"});
+}
+document.querySelectorAll(".tabs .tab").forEach(t=>t.addEventListener("click",()=>activateCustomerTab(t.dataset.tab)));
 
 /* Slots for private booking */
 const toMin=s=>{const[a,b]=s.split(":").map(Number);return a*60+b;};
@@ -792,7 +809,7 @@ async function submitQueue(type,form){
  localStorage.setItem("tarot-my-token",token);localStorage.removeItem("tarot-my-booking");
  form.reset();prefillForms();await refresh();
  toast(type==="paid"?"Đã gửi bill, chờ xác nhận nhé!":"Đã vào hàng hữu duyên!");
- $("#myCard").scrollIntoView({behavior:"smooth"});
+ showQueueAfterSubmit();
 }
 $("#freeForm").addEventListener("submit",e=>{e.preventDefault();
  withSubmit(e.target,()=>submitQueue("free",e.target));});
@@ -829,7 +846,7 @@ $("#privateForm").addEventListener("submit",e=>{
    date:d.date,start_time:selectedSlot,
    duration:dur,package_name:pkgName(d.package_id)+" (+20k xem riêng)",before}));
   selectedSlot=null;form.reset();buildForms();renderCustomer(true);await refresh();
-  toast("Đã đặt lịch, chờ xác nhận bill nhé!");$("#myCard").scrollIntoView({behavior:"smooth"});
+  toast("Đã đặt lịch, chờ xác nhận bill nhé!");showQueueAfterSubmit();
  });
 });
 
@@ -1054,7 +1071,11 @@ function pendingCount(){
 }
 function updatePendingBadge(){
  const n=pendingCount(),badge=$("#pendingBadge");
- if(badge){badge.hidden=!n;badge.textContent=n?String(n):"";}
+ const billN=adminQueue.filter(e=>e.type==="paid"&&e.status==="waiting").length;
+ const bookN=adminBookings.filter(b=>b.status==="pending").length;
+ if(badge){badge.hidden=!billN;badge.textContent=billN?String(billN):"";badge.title="Bill chờ xác nhận";}
+ const bb=$("#bookingBadge");
+ if(bb){bb.hidden=!bookN;bb.textContent=bookN?String(bookN):"";bb.title="Lịch chờ xác nhận";}
  clearInterval(titleFlashTimer);titleFlashTimer=null;
  if(isAdmin&&n>0){let flip=false;
   document.title=`(${n}) Có khách chờ xử lý — Tarot hướng nội`;
@@ -1097,27 +1118,40 @@ async function renderAdmin(){
   .filter(e=>matchSearch(e.display_name,e.tiktok_name))
   .filter(e=>!adminStatusFilter||(adminStatusFilter==="pending-bill"
     ?e.type==="paid"&&e.status==="waiting":e.status===adminStatusFilter));
+ // Giữ ghi chú đang gõ dở + mục ghi chú đang mở khi polling vẽ lại.
+ const noteDrafts={},noteOpen=new Set();
+ document.querySelectorAll("#adminQueue [data-note],#adminBookings [data-bnote]").forEach(ta=>{
+  noteDrafts[ta.dataset.note||ta.dataset.bnote]=ta.value;
+  if(ta.closest("details")&&ta.closest("details").open)noteOpen.add(ta.dataset.note||ta.dataset.bnote);});
+ const servingIds=servingOrder(adminQueue).map(x=>x.id);
  let html="";
  for(const e of list){
-  html+=`<div class="admin-item ${e.type==="paid"&&e.status==="waiting"?"pending-bill":""}"><strong>${esc(e.display_name)}</strong>
-   <span class="pill ${e.type==="paid"?"paid":""}">${e.type==="paid"?"Mất phí":"Hữu duyên"}</span>
-   <span class="pill">${esc(statusVi(e))}</span>${historyBadge(e)}
-   <div class="meta">TikTok: ${esc(e.tiktok_name)} · Sinh: ${esc(e.dob||"—")} · Người ấy: ${esc(e.partner_name||"—")} · Sinh người ấy: ${esc(e.partner_dob||"—")}
-Tình trạng: ${esc(e.relationship)}
-Câu hỏi: ${esc(e.question)}${e.note?`\nGhi chú: ${esc(e.note)}`:""}${e.package_id?`\nGói: ${esc(snapLabel(e))}`:""}</div>
+  const pos=servingIds.indexOf(e.id);
+  const posLabel=e.type==="paid"&&e.status==="waiting"?"!":(pos>=0?String(pos+1):"–");
+  html+=`<div class="admin-item live-item ${e.type==="paid"&&e.status==="waiting"?"pending-bill":""} ${e.status==="serving"?"serving-now":""}">
+   <div class="live-head"><span class="num live-num">${posLabel}</span>
+    <strong class="admin-name">${esc(e.display_name)}</strong>
+    <span class="pill ${e.type==="paid"?"paid":""}">${e.type==="paid"?"Mất phí":"Hữu duyên"}</span>
+    <span class="pill status-pill">${esc(statusVi(e))}</span>${historyBadge(e)}</div>
+   ${e.package_id?`<p class="pkg-badge">${esc(snapLabel(e))}</p>`:""}
+   <p class="admin-question">${esc(e.question)}</p>
+   <div class="meta">Tình trạng: ${esc(e.relationship)}
+TikTok: ${esc(e.tiktok_name)} · Sinh: ${esc(e.dob||"—")} · Người ấy: ${esc(e.partner_name||"—")} · Sinh người ấy: ${esc(e.partner_dob||"—")}${e.note?`\nGhi chú khách: ${esc(e.note)}`:""}</div>
    ${await billImg(e)}
-   <div class="row">
-    ${e.type==="paid"&&e.status==="waiting"?`<button class="btn btn-primary btn-small" data-act="confirm" data-id="${e.id}">Xác nhận bill</button>`:""}
-    ${["waiting","confirmed"].includes(e.status)?`<button class="btn btn-small" data-act="serve" data-id="${e.id}">Gọi / Đang xem</button>`:""}
-    ${e.status==="serving"?`<button class="btn btn-primary btn-small" data-act="done" data-id="${e.id}">Đã xem xong</button>`:""}
-    ${["waiting","confirmed","serving"].includes(e.status)?`<button class="btn btn-small" data-act="skip" data-id="${e.id}">Bỏ qua / vắng mặt</button>`:""}
+   <div class="row admin-actions-primary">
+    ${e.type==="paid"&&e.status==="waiting"?`<button class="btn btn-primary" data-act="confirm" data-id="${e.id}">✓ Xác nhận bill</button>`:""}
+    ${["waiting","confirmed"].includes(e.status)?`<button class="btn btn-primary" data-act="serve" data-id="${e.id}">▶ Gọi / Đang xem</button>`:""}
+    ${e.status==="serving"?`<button class="btn btn-primary" data-act="done" data-id="${e.id}">✓ Đã xem xong</button>`:""}
+   </div>
+   <div class="row admin-actions-secondary">
     <button class="btn btn-small" data-act="story" data-id="${e.id}">Hiển thị cho mọi người</button>
     <button class="btn btn-small" data-act="up" data-id="${e.id}" aria-label="Đưa lên">↑ Lên</button>
     <button class="btn btn-small" data-act="down" data-id="${e.id}" aria-label="Đưa xuống">↓ Xuống</button>
+    ${["waiting","confirmed","serving"].includes(e.status)?`<button class="btn btn-small btn-danger" data-act="skip" data-id="${e.id}">Bỏ qua / vắng mặt</button>`:""}
    </div>
-   <label class="admin-note">Ghi chú riêng của quản trị (khách không thấy)
-    <textarea data-note="${e.id}" rows="2" maxlength="500" placeholder="Ghi chú riêng…">${esc(e.admin_note||"")}</textarea></label>
-   <button class="btn btn-small" data-act="note" data-id="${e.id}">Lưu ghi chú</button>
+   <details class="admin-note" ${noteOpen.has(e.id)?"open":""}><summary>Ghi chú riêng (khách không thấy)</summary>
+    <textarea data-note="${e.id}" rows="2" maxlength="500" placeholder="Ghi chú riêng…">${esc(noteDrafts[e.id]??e.admin_note??"")}</textarea>
+    <button class="btn btn-small" data-act="note" data-id="${e.id}">Lưu ghi chú</button></details>
   </div>`;
  }
  $("#adminQueue").innerHTML=html||"<p class='muted'>Chưa có khách nào đang chờ.</p>";
@@ -1160,22 +1194,26 @@ Câu hỏi: ${esc(e.question)}${e.note?`\nGhi chú: ${esc(e.note)}`:""}${e.packa
    .filter(x=>matchSearch(x.display_name,x.tiktok_name))
    .filter(x=>!adminStatusFilter||x.status===adminStatusFilter
      ||(adminStatusFilter==="pending-bill"&&x.status==="pending"))){
-  bh+=`<div class="admin-item"><strong>${esc(b.display_name)}</strong> <span class="pill">${esc(STATUS_VI[b.status]||b.status)}</span>${historyBadge(b)}
-   <div class="meta">${esc(b.date)} · ${esc(b.start_time)} · ${b.duration} phút · ${esc(snapLabel(b))}
-Liên hệ Zalo/SĐT: ${esc(b.contact)} · TikTok: ${esc(b.tiktok_name)} · Sinh: ${esc(b.dob||"—")} · Người ấy: ${esc(b.partner_name||"—")} · Sinh người ấy: ${esc(b.partner_dob||"—")}
-Tình trạng: ${esc(b.relationship)}
-Câu hỏi: ${esc(b.question)}${b.note?`\nGhi chú: ${esc(b.note)}`:""}</div>
+  bh+=`<div class="admin-item live-item ${b.status==="pending"?"pending-bill":""}">
+   <div class="live-head"><strong class="admin-name">${esc(b.display_name)}</strong>
+    <span class="pill status-pill">${esc(STATUS_VI[b.status]||b.status)}</span>${historyBadge(b)}</div>
+   <p class="pkg-badge">${esc(b.date.split("-").reverse().join("/"))} · ${esc(b.start_time)} · ${b.duration} phút · ${esc(snapLabel(b))}</p>
+   <p class="admin-question">${esc(b.question)}</p>
+   <div class="meta">Liên hệ Zalo/SĐT: ${esc(b.contact)} · TikTok: ${esc(b.tiktok_name)}
+Tình trạng: ${esc(b.relationship)} · Sinh: ${esc(b.dob||"—")} · Người ấy: ${esc(b.partner_name||"—")} · Sinh người ấy: ${esc(b.partner_dob||"—")}${b.note?`\nGhi chú khách: ${esc(b.note)}`:""}</div>
    ${await billImg(b)}
-   <div class="row">
-    ${b.status==="pending"?`<button class="btn btn-primary btn-small" data-bact="confirm" data-id="${b.id}">Xác nhận lịch</button>`:""}
-    ${b.status==="confirmed"?`<button class="btn btn-primary btn-small" data-bact="done" data-id="${b.id}">Đã xem xong</button>`:""}
-    ${!["cancelled","done"].includes(b.status)?`<button class="btn btn-small" data-bact="cancel" data-id="${b.id}">Hủy lịch</button>`:""}
-    <button class="btn btn-small" data-bact="story" data-id="${b.id}">Hiển thị cho mọi người</button>
-    <button class="btn btn-small" data-bact="zalo" data-id="${b.id}">Copy tin nhắc Zalo</button>
+   <div class="row admin-actions-primary">
+    ${b.status==="pending"?`<button class="btn btn-primary" data-bact="confirm" data-id="${b.id}">✓ Xác nhận lịch</button>`:""}
+    ${b.status==="confirmed"?`<button class="btn btn-primary" data-bact="done" data-id="${b.id}">✓ Đã xem xong</button>`:""}
+    <button class="btn" data-bact="zalo" data-id="${b.id}">Copy tin nhắc Zalo</button>
    </div>
-   <label class="admin-note">Ghi chú riêng của quản trị (khách không thấy)
-    <textarea data-bnote="${b.id}" rows="2" maxlength="500" placeholder="Ghi chú riêng…">${esc(b.admin_note||"")}</textarea></label>
-   <button class="btn btn-small" data-bact="note" data-id="${b.id}">Lưu ghi chú</button>
+   <div class="row admin-actions-secondary">
+    <button class="btn btn-small" data-bact="story" data-id="${b.id}">Hiển thị cho mọi người</button>
+    ${!["cancelled","done"].includes(b.status)?`<button class="btn btn-small btn-danger" data-bact="cancel" data-id="${b.id}">Hủy lịch</button>`:""}
+   </div>
+   <details class="admin-note" ${noteOpen.has(b.id)?"open":""}><summary>Ghi chú riêng (khách không thấy)</summary>
+    <textarea data-bnote="${b.id}" rows="2" maxlength="500" placeholder="Ghi chú riêng…">${esc(noteDrafts[b.id]??b.admin_note??"")}</textarea>
+    <button class="btn btn-small" data-bact="note" data-id="${b.id}">Lưu ghi chú</button></details>
   </div>`;
  }
  $("#adminBookings").innerHTML=bh||"<p class='muted'>Chưa có lịch riêng nào.</p>";
@@ -1186,7 +1224,8 @@ Câu hỏi: ${esc(b.question)}${b.note?`\nGhi chú: ${esc(b.note)}`:""}</div>
     relationship:b.relationship,question:b.question,note:b.note||""});return;}
    if(btn.dataset.bact==="zalo"){await copyText(zaloText(b),"Đã copy tin nhắc Zalo.");return;}
    const saveBooking=async patch=>{
-    if(DEMO){Object.assign(b,patch);demoSave();}
+    if(DEMO){const target=demo.bookings.find(x=>x.id===b.id)||b;
+     Object.assign(target,patch);demoSave();}
     else{const {error}=await sb.from("bookings").update(patch).eq("id",b.id);if(error)throw error;}
     await refresh();};
    if(btn.dataset.bact==="note"){
@@ -1229,19 +1268,19 @@ Câu hỏi: ${esc(b.question)}${b.note?`\nGhi chú: ${esc(b.note)}`:""}</div>
     cơ chế chống vẽ lại này sau thao tác lưu/xóa/đổi thứ tự. */
  const editingPkg=!forcePkgRender&&(pkgBox.dataset.dirty==="1"||pkgBox.contains(document.activeElement));
  forcePkgRender=false;
- if(!editingPkg){const visiblePkgs=packages.filter(p=>!p.deleted);pkgBox.innerHTML=visiblePkgs.map((p,i)=>
+ if(!editingPkg){const visiblePkgs=packages.filter(p=>!p.deleted).sort((x,y)=>(x.sort||0)-(y.sort||0));pkgBox.innerHTML=visiblePkgs.map((p,i)=>
   `<div class="pkg-row" data-i="${i}">
     <label>Tên gói<input class="pk-name" value="${esc(p.name)}"></label>
     <label>Giá (đ)<input class="pk-price" type="number" min="0" step="1000" value="${p.price}"></label>
     <label class="wide">Mô tả<input class="pk-desc" value="${esc(p.description||"")}"></label>
-    <label class="check"><input class="pk-active" type="checkbox" ${p.active?"checked":""}> Đang bán</label>
+    <label class="check"><input class="pk-active" type="checkbox" ${p.active?"checked":""}><span>Đang bán</span></label>
     <button class="btn btn-primary btn-small pk-save" type="button">Lưu gói</button>
     <button class="btn btn-small pk-up" type="button" aria-label="Đưa gói lên">↑</button>
     <button class="btn btn-small pk-down" type="button" aria-label="Đưa gói xuống">↓</button>
     <button class="btn btn-small btn-danger pk-delete" type="button">Xóa gói</button>
    </div>`).join("");
  pkgBox.querySelectorAll(".pkg-row").forEach(row=>{
-  const p=packages.filter(x=>!x.deleted)[Number(row.dataset.i)];
+  const p=visiblePkgs[Number(row.dataset.i)];
   row.querySelector(".pk-save").addEventListener("click",async()=>{
    const patch={name:row.querySelector(".pk-name").value.trim(),
     price:Number(row.querySelector(".pk-price").value),
@@ -1250,7 +1289,8 @@ Câu hỏi: ${esc(b.question)}${b.note?`\nGhi chú: ${esc(b.note)}`:""}</div>
    if(!patch.name){toast("Tên gói không được để trống nhé.");return;}
    if(!Number.isFinite(patch.price)||patch.price<0){toast("Giá gói phải là số từ 0 trở lên nhé.");return;}
    try{
-    if(DEMO){Object.assign(p,patch);demoSave();}
+    if(DEMO){const target=demo.packages.find(x=>x.id===p.id)||p;
+     Object.assign(target,patch);demoSave();}
     else{const {error}=await sb.from("packages").update(patch).eq("id",p.id);if(error)throw error;}
     delete pkgBox.dataset.dirty;forcePkgRender=true;lastAdminSig="";
     buildForms();await refresh();renderCustomer(true);toast("Đã lưu bảng giá.");
@@ -1262,7 +1302,7 @@ Câu hỏi: ${esc(b.question)}${b.note?`\nGhi chú: ${esc(b.note)}`:""}</div>
    if(j<0||j>=vis.length)return;
    [vis[i],vis[j]]=[vis[j],vis[i]];
    try{for(let k=0;k<vis.length;k++){
-     if(DEMO)vis[k].sort=k+1;
+     if(DEMO){const t=demo.packages.find(x=>x.id===vis[k].id);if(t)t.sort=k+1;}
      else{const {error}=await sb.from("packages").update({sort:k+1}).eq("id",vis[k].id);if(error)throw error;}}
     if(DEMO)demoSave();
     delete pkgBox.dataset.dirty;forcePkgRender=true;lastAdminSig="";buildForms();await refresh();renderCustomer(true);
@@ -1274,7 +1314,7 @@ Câu hỏi: ${esc(b.question)}${b.note?`\nGhi chú: ${esc(b.note)}`:""}</div>
    try{
     const used=adminQueue.some(e=>e.package_id===p.id)||adminBookings.some(b=>b.package_id===p.id);
     if(DEMO){
-     if(used){p.deleted=true;p.active=false;}
+     if(used){const t=demo.packages.find(x=>x.id===p.id)||p;t.deleted=true;t.active=false;}
      else demo.packages=demo.packages.filter(x=>x.id!==p.id);
      demoSave();
     }else if(used){
@@ -1373,9 +1413,23 @@ $("#cleanupBills").addEventListener("click",async()=>{
 $("#adminSearch").addEventListener("input",e=>{adminSearch=e.target.value.trim();lastAdminSig="";renderAdmin();});
 $("#adminStatusFilter").addEventListener("change",e=>{adminStatusFilter=e.target.value;lastAdminSig="";renderAdmin();});
 $("#showCancelledBookings").addEventListener("change",e=>{showCancelledBookings=e.target.checked;lastAdminSig="";renderAdmin();});
-document.querySelectorAll("[data-scroll]").forEach(b=>b.addEventListener("click",()=>{
- const el=document.getElementById(b.dataset.scroll);
- if(el)el.scrollIntoView({behavior:"smooth",block:"start"});}));
+/* Tab quản trị: mặc định Live chỉ hiện hàng chờ cho đỡ rối lúc đang live,
+   các mục khác bấm tab nào mới hiện mục đó. Nhớ tab trong phiên làm việc;
+   polling vẽ lại không đổi tab đang mở. */
+let adminTab=sessionStorage.getItem("tarot-admin-tab")||"live";
+function setAdminTab(name){
+ if(!document.querySelector(`[data-admin-pane="${name}"]`))name="live";
+ adminTab=name;
+ try{sessionStorage.setItem("tarot-admin-tab",name);}catch(e){}
+ document.querySelectorAll("[data-admin-tab]").forEach(b=>{
+  const on=b.dataset.adminTab===name;
+  b.classList.toggle("active",on);b.setAttribute("aria-selected",on?"true":"false");});
+ document.querySelectorAll("[data-admin-pane]").forEach(p=>{
+  p.hidden=p.dataset.adminPane!==name;});
+}
+document.querySelectorAll("[data-admin-tab]").forEach(b=>
+ b.addEventListener("click",()=>setAdminTab(b.dataset.adminTab)));
+setAdminTab(adminTab);
 /* Donate mì tôm: copy số tài khoản */
 $("#copyDonate").addEventListener("click",async()=>{
  const acc="64505997799";
@@ -1394,6 +1448,7 @@ $("#copyDonate").addEventListener("click",async()=>{
 
 /* ---------- Init / realtime / polling ---------- */
 window.TarotApp={buildCsv,todayStats,chartData,trafficStats,trafficChartData,historyCountFor,deleteHistoryItems,recordPageView,zaloText,servingOrder,statusVi,
+ activateCustomerTab,showQueueAfterSubmit,setAdminTab,getAdminTab:()=>adminTab,
  getState:()=>({packages,settings,adminQueue,adminBookings,publicQueue})};
 (async function init(){
  route();

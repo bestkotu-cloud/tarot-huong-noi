@@ -1,0 +1,245 @@
+-- ============================================================
+-- Tarot hướng nội — chạy toàn bộ file này 1 lần trong
+-- Supabase Dashboard > SQL Editor > New query > Run
+-- Sau đó tạo tài khoản admin ở Authentication > Users > Add user,
+-- rồi chạy thêm 1 dòng đăng ký email admin (xem README bước 1.4-1.5)
+-- và TẮT đăng ký công khai. Chỉ email trong bảng admin_emails mới là
+-- admin: người lạ tự đăng ký tài khoản Supabase cũng không xem được
+-- dữ liệu khách, ảnh bill hay sửa được bảng giá.
+-- ============================================================
+create extension if not exists pgcrypto;
+create extension if not exists btree_gist;
+
+-- Danh sách email admin: chỉ sửa được trong SQL Editor của chủ project,
+-- khách/anon không đọc ghi được qua API.
+create table if not exists public.admin_emails (
+  email text primary key
+);
+alter table public.admin_emails enable row level security;
+revoke all on public.admin_emails from anon, authenticated;
+
+create or replace function public.is_admin()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.admin_emails
+    where lower(email) = lower(coalesce(auth.jwt()->>'email',''))
+  );
+$$;
+
+create table if not exists public.packages (
+  id uuid primary key default gen_random_uuid(),
+  name text not null, price int not null check (price >= 0),
+  description text default '', active boolean default true,
+  sort int default 0, created_at timestamptz default now()
+);
+create table if not exists public.queue_entries (
+  id uuid primary key default gen_random_uuid(),
+  client_token uuid not null unique,
+  type text not null check (type in ('free','paid')),
+  status text not null default 'waiting'
+    check (status in ('waiting','confirmed','serving','done','skipped')),
+  display_name text not null check (char_length(display_name) between 1 and 80),
+  partner_name text default '' check (char_length(partner_name) <= 80),
+  relationship text not null check (char_length(relationship) between 1 and 160),
+  tiktok_name text not null check (char_length(tiktok_name) between 1 and 80),
+  -- Ngày sinh để dạng chữ tự do (khách có thể ghi "1998" hoặc "không nhớ"),
+  -- không bắt buộc. visitor_id đánh dấu riêng từng trình duyệt khách.
+  dob text default '' check (char_length(dob) <= 40),
+  partner_dob text default '' check (char_length(partner_dob) <= 40),
+  visitor_id text check (visitor_id is null or char_length(visitor_id) <= 64),
+  question text not null check (char_length(question) between 1 and 600),
+  note text default '' check (char_length(note) <= 400),
+  package_id uuid references public.packages(id),
+  bill_path text, created_at timestamptz default now(), confirmed_at timestamptz
+);
+create table if not exists public.bookings (
+  id uuid primary key default gen_random_uuid(),
+  client_token uuid not null unique,
+  status text not null default 'pending'
+    check (status in ('pending','confirmed','cancelled')),
+  date date not null check (date <= current_date + 90),
+  window_label text not null check (window_label in ('01:00-04:00','19:00-21:00')),
+  start_time text not null check (start_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'),
+  duration int not null check (duration in (30,45,60)),
+  package_id uuid references public.packages(id),
+  display_name text not null check (char_length(display_name) between 1 and 80),
+  partner_name text default '' check (char_length(partner_name) <= 80),
+  relationship text not null check (char_length(relationship) between 1 and 160),
+  tiktok_name text not null check (char_length(tiktok_name) between 1 and 80),
+  dob text default '' check (char_length(dob) <= 40),
+  partner_dob text default '' check (char_length(partner_dob) <= 40),
+  visitor_id text check (visitor_id is null or char_length(visitor_id) <= 64),
+  question text not null check (char_length(question) between 1 and 600),
+  note text default '' check (char_length(note) <= 400),
+  contact text not null check (char_length(contact) between 9 and 40),
+  bill_path text, created_at timestamptz default now()
+);
+-- Nếu đã chạy bản SQL cũ trước đó, các dòng dưới bổ sung cột mới
+-- (chạy lại toàn bộ file vẫn an toàn).
+alter table public.queue_entries add column if not exists partner_dob text default '';
+alter table public.queue_entries add column if not exists visitor_id text;
+alter table public.bookings add column if not exists partner_dob text default '';
+alter table public.bookings add column if not exists visitor_id text;
+do $$ begin
+  if exists (select 1 from information_schema.columns
+             where table_schema='public' and table_name='queue_entries'
+               and column_name='dob' and data_type='date') then
+    alter table public.queue_entries alter column dob type text using dob::text;
+  end if;
+  if exists (select 1 from information_schema.columns
+             where table_schema='public' and table_name='bookings'
+               and column_name='dob' and data_type='date') then
+    alter table public.bookings alter column dob type text using dob::text;
+  end if;
+end $$;
+create table if not exists public.blocked_slots (
+  id uuid primary key default gen_random_uuid(),
+  date date not null, window_label text, note text default '',
+  created_at timestamptz default now()
+);
+create table if not exists public.settings (
+  key text primary key, value jsonb not null
+);
+
+-- View công khai: CHỈ tên + loại + trạng thái. Tuyệt đối không đưa
+-- visitor_id, client_token, SĐT/Zalo, ngày sinh, câu hỏi ra view này.
+create or replace view public.public_queue as
+select id, display_name, type, status, created_at, confirmed_at
+from public.queue_entries
+where status in ('serving','confirmed')
+   or (status = 'waiting' and type = 'free');
+create or replace view public.public_booking_slots as
+select date, start_time, duration, status
+from public.bookings where status in ('pending','confirmed');
+
+alter table public.packages enable row level security;
+alter table public.queue_entries enable row level security;
+alter table public.bookings enable row level security;
+alter table public.blocked_slots enable row level security;
+alter table public.settings enable row level security;
+
+-- Khách (anon): xem bảng giá/cài đặt/khung bận, gửi form. Không đọc được
+-- bảng queue_entries/bookings (chứa SĐT, ngày sinh, câu hỏi, bill).
+drop policy if exists pkg_read on public.packages;
+create policy pkg_read on public.packages for select using (true);
+drop policy if exists pkg_admin on public.packages;
+create policy pkg_admin on public.packages for all
+  using (public.is_admin()) with check (public.is_admin());
+drop policy if exists set_read on public.settings;
+create policy set_read on public.settings for select using (true);
+drop policy if exists set_admin on public.settings;
+create policy set_admin on public.settings for all
+  using (public.is_admin()) with check (public.is_admin());
+drop policy if exists block_read on public.blocked_slots;
+create policy block_read on public.blocked_slots for select using (true);
+drop policy if exists block_admin on public.blocked_slots;
+create policy block_admin on public.blocked_slots for all
+  using (public.is_admin()) with check (public.is_admin());
+drop policy if exists queue_insert on public.queue_entries;
+create policy queue_insert on public.queue_entries for insert
+  with check (status = 'waiting' and confirmed_at is null and (
+    (type = 'free' and package_id is null and bill_path is null)
+    or (type = 'paid' and package_id is not null
+        and bill_path like client_token::text || '/%')));
+drop policy if exists queue_admin on public.queue_entries;
+create policy queue_admin on public.queue_entries for all
+  using (public.is_admin()) with check (public.is_admin());
+drop policy if exists booking_insert on public.bookings;
+create policy booking_insert on public.bookings for insert
+  with check (status = 'pending' and package_id is not null
+    and bill_path like client_token::text || '/%'
+    and date >= current_date - 1);
+drop policy if exists booking_admin on public.bookings;
+create policy booking_admin on public.bookings for all
+  using (public.is_admin()) with check (public.is_admin());
+grant select on public.public_queue, public.public_booking_slots to anon, authenticated;
+
+-- Chống trùng lịch ở tầng database: 2 khách bấm đặt cùng lúc, lịch chồng
+-- giờ nhau (kể cả khác giờ bắt đầu) chỉ 1 người đặt được.
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname='bookings_no_overlap') then
+    alter table public.bookings add constraint bookings_no_overlap
+      exclude using gist (
+        date with =,
+        int4range(
+          split_part(start_time,':',1)::int*60 + split_part(start_time,':',2)::int,
+          split_part(start_time,':',1)::int*60 + split_part(start_time,':',2)::int + duration
+        ) with &&
+      ) where (status in ('pending','confirmed'));
+  end if;
+end $$;
+
+-- Khách xem vị trí của chính mình bằng token bí mật (không đoán được).
+drop function if exists public.get_my_status(uuid);
+create function public.get_my_status(p_token uuid)
+returns table(type text, status text, queue_position int)
+language sql security definer set search_path = public as $$
+  with ordered as (
+    select client_token, type, status,
+      row_number() over (order by
+        case when status='serving' then 0
+             when type='paid' and status='confirmed' then 1 else 2 end,
+        coalesce(confirmed_at, created_at))::int as pos
+    from public.queue_entries
+    where status in ('serving','confirmed')
+       or (status='waiting' and type='free')
+  ), mine as (select * from public.queue_entries where client_token = p_token)
+  select m.type, m.status, o.pos
+  from mine m left join ordered o on o.client_token = m.client_token;
+$$;
+grant execute on function public.get_my_status(uuid) to anon, authenticated;
+
+-- Khách xem trạng thái lịch riêng của chính mình bằng token bí mật.
+drop function if exists public.get_my_booking_status(uuid);
+create function public.get_my_booking_status(p_token uuid)
+returns table(status text)
+language sql security definer set search_path = public as $$
+  select status from public.bookings where client_token = p_token;
+$$;
+grant execute on function public.get_my_booking_status(uuid) to anon, authenticated;
+
+-- Bucket ảnh bill: riêng tư. Khách chỉ tải lên, admin mới xem được.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('bills','bills',false,5242880,array['image/jpeg','image/png','image/webp'])
+on conflict (id) do update
+  set public=false, file_size_limit=5242880,
+      allowed_mime_types=array['image/jpeg','image/png','image/webp'];
+drop policy if exists bills_upload on storage.objects;
+create policy bills_upload on storage.objects for insert
+  with check (bucket_id = 'bills'
+    and name ~ '^[0-9a-fA-F-]{36}/[A-Za-z0-9_.-]+$'
+    and lower(storage.extension(name)) in ('jpg','jpeg','png','webp'));
+drop policy if exists bills_admin on storage.objects;
+create policy bills_admin on storage.objects for all
+  using (bucket_id = 'bills' and public.is_admin())
+  with check (bucket_id = 'bills' and public.is_admin());
+
+-- Dữ liệu ban đầu
+insert into public.packages (name, price, description, sort)
+select * from (values
+ ('1 câu yes/no',15000,'Câu trả lời dạng yes/no',1),
+ ('1 câu chi tiết',30000,'Câu hỏi trả lời chi tiết hơn',2),
+ ('2 câu',50000,'Hai câu hỏi',3),
+ ('1 vấn đề (dưới 7 câu)',70000,'Đi sâu một vấn đề',4),
+ ('30 phút',100000,'Xem trong 30 phút',5),
+ ('40 phút',120000,'Xem trong 40 phút',6)
+) as seed(name, price, description, sort)
+where not exists (select 1 from public.packages);
+insert into public.settings (key, value) values
+ ('free_open','true'::jsonb), ('paid_open','true'::jsonb),
+ ('tiktok_url','"https://www.tiktok.com/@dxt_98257"'::jsonb),
+ ('payment_text','"MB Bank: 64505997799\nNội dung chuyển khoản: tên TikTok của bạn"'::jsonb),
+ ('story','null'::jsonb)
+on conflict (key) do nothing;
+
+-- Realtime cho cài đặt/bảng giá/khung bận (hàng chờ cập nhật bằng polling 5s
+-- + view công khai, vì view không phát realtime trực tiếp).
+do $$ begin
+  alter publication supabase_realtime add table public.settings;
+exception when duplicate_object then null; end $$;
+do $$ begin
+  alter publication supabase_realtime add table public.packages;
+exception when duplicate_object then null; end $$;
+do $$ begin
+  alter publication supabase_realtime add table public.blocked_slots;
+exception when duplicate_object then null; end $$;

@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tarot hướng nội — Xếp hàng xem tarot</title>
+<meta name="description" content="Xếp hàng xem tarot hữu duyên, xem chi tiết trên live và đặt lịch xem riêng cùng Tarot hướng nội.">
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<canvas id="stars" aria-hidden="true"></canvas>
+<div class="wrap">
+  <header class="hero">
+    <img class="logo" src="logo.png" alt="Logo ĐXT">
+    <h1>Tarot hướng nội</h1>
+    <p class="tagline">Hữu duyên một câu · Chi tiết trên live · Xem riêng dưới live</p>
+    <a id="tiktokBtn" class="btn btn-primary" href="https://www.tiktok.com/@dxt_98257" target="_blank" rel="noopener">Vào live TikTok</a>
+    <p id="demoBadge" class="demo-badge" hidden>Chế độ xem thử trên máy này (DEMO) — dữ liệu chỉ lưu trên trình duyệt này, chưa phải web thật cho khách.</p>
+  </header>
+  <main id="customerView">
+    <section id="storyCard" class="card story" hidden>
+      <p class="eyebrow">Câu chuyện đang được chia sẻ trên live</p>
+      <h2 id="storyName" hidden></h2>
+      <p id="storyStatus" class="muted" hidden></p>
+      <p id="storyText" class="story-text" hidden></p>
+      <p id="storyNote" class="story-note" hidden></p>
+    </section>
+    <section id="myCard" class="card my-card" hidden>
+      <p class="eyebrow">Lượt của bạn</p><h2 id="myTitle"></h2><p id="myDetail" class="muted"></p><p id="myPosition" class="position"></p>
+      <a id="myLiveBtn" class="btn btn-primary" href="#" target="_blank" rel="noopener" hidden>Sắp tới bạn rồi, mời vào live</a>
+      <button id="myClear" class="btn btn-ghost" type="button">Ẩn thẻ này</button>
+    </section>
+    <div class="layout">
+      <div class="layout-main">
+        <nav class="tabs" role="tablist" aria-label="Chọn hình thức xem">
+          <button class="tab active" data-tab="free" type="button" role="tab" aria-selected="true">Hữu duyên</button>
+          <button class="tab" data-tab="paid" type="button" role="tab" aria-selected="false">Chi tiết trên live</button>
+          <button class="tab" data-tab="private" type="button" role="tab" aria-selected="false">Đặt lịch riêng</button>
+        </nav>
+        <section id="tab-free" class="card tabpane"><h2>Xếp hàng hữu duyên</h2>
+          <p class="muted">Mỗi người 1 câu hỏi, hết người này đến người kia. Khách mất phí đã xác nhận bill sẽ được ưu tiên trước.</p>
+          <p id="freeClosed" class="closed" hidden>Hiện tại hàng hữu duyên đang đóng. Bạn quay lại live sau nhé, hoặc chọn xem chi tiết / đặt lịch riêng.</p>
+          <form id="freeForm" class="form"></form></section>
+        <section id="tab-paid" class="card tabpane" hidden><h2>Xem chi tiết mất phí trên live</h2>
+          <p class="muted">Chọn gói, chuyển khoản rồi gửi ảnh bill. Bill được xác nhận xong, bạn tự nhảy lên trước toàn bộ hàng hữu duyên.</p>
+          <div class="paid-info">
+            <h3>Bảng giá xem trên live</h3>
+            <div class="price-list"></div>
+            <p class="note warn">Không xem sức khỏe, con cái và phần âm.</p>
+          </div>
+          <p id="paidClosed" class="closed" hidden>Hiện tại hàng xem chi tiết trên live đang đóng.</p>
+          <form id="paidForm" class="form"></form></section>
+        <section id="tab-private" class="card tabpane" hidden><h2>Đặt lịch xem riêng</h2>
+          <p class="muted">Khung giờ: 01:00–04:00 sáng hoặc 19:00–21:00. Xem riêng gọi hoặc ghi âm qua Zalo. Giá = giá gói + 20k.</p>
+          <div class="paid-info">
+            <h3>Bảng giá</h3>
+            <div class="price-list"></div>
+            <p class="note">Xem riêng dưới live: <strong>+20k/gói</strong> so với giá trên live.</p>
+            <p class="note warn">Không xem sức khỏe, con cái và phần âm.</p>
+          </div>
+          <form id="privateForm" class="form"></form></section>
+      </div>
+      <aside class="layout-side">
+        <section class="card queue-card"><h2>Hàng chờ hiện tại</h2>
+          <p class="muted">Chỉ hiện tên và loại lượt xem. Thông tin riêng của khách không hiển thị công khai.</p>
+          <ol id="publicQueue" class="queue"></ol><p id="queueEmpty" class="muted">Chưa có ai trong hàng chờ.</p></section>
+      </aside>
+    </div>
+  </main>
+  <main id="adminView" hidden>
+    <section class="card" id="loginCard"><h2>Đăng nhập quản trị</h2>
+      <p class="muted" id="loginHint">Đăng nhập bằng tài khoản Supabase Auth của chủ kênh. Mật khẩu không nằm trong mã trang.</p>
+      <form id="loginForm" class="form">
+        <label>Email<input name="email" type="email" required autocomplete="username"></label>
+        <label>Mật khẩu<input name="password" type="password" required autocomplete="current-password"></label>
+        <button class="btn btn-primary" type="submit">Đăng nhập</button>
+      </form><p><a href="#" class="backCustomer">← Về giao diện khách</a></p></section>
+    <section id="adminPanel" hidden>
+      <div class="card"><h2>Quản trị Tarot hướng nội</h2><div class="row">
+        <button id="toggleFree" class="btn" type="button"></button><button id="togglePaid" class="btn" type="button"></button>
+        <button id="hideStory" class="btn" type="button">Ẩn hiển thị câu chuyện</button>
+        <button id="logoutBtn" class="btn btn-ghost" type="button">Đăng xuất</button></div>
+        <p><a href="#" class="backCustomer">← Xem giao diện khách</a></p></div>
+      <section class="card story-chooser" id="storyChooser" hidden>
+        <h2>Hiển thị cho mọi người — chọn phần sẽ hiện</h2>
+        <p class="muted">Chỉ những phần bạn tích chọn mới hiện trên giao diện khách. Bỏ tích phần nào, khách sẽ không thấy phần đó.</p>
+        <div class="form">
+          <label class="check"><input type="checkbox" id="storyFieldName" checked> Tên khách</label>
+          <label class="check"><input type="checkbox" id="storyFieldRelationship" checked> Tình trạng mối quan hệ</label>
+          <label class="check"><input type="checkbox" id="storyFieldQuestion" checked> Câu chuyện / câu hỏi</label>
+          <label class="check"><input type="checkbox" id="storyFieldNote"> Ghi chú</label>
+        </div>
+        <div class="story-preview"><p class="eyebrow">Xem trước như khách thấy</p>
+          <h3 id="storyPreviewName"></h3><p id="storyPreviewStatus" class="muted"></p>
+          <p id="storyPreviewText" class="story-text"></p><p id="storyPreviewNote" class="story-note"></p></div>
+        <div class="row">
+          <button id="storyConfirm" class="btn btn-primary" type="button">Hiển thị cho mọi người</button>
+          <button id="storyCancel" class="btn btn-ghost" type="button">Hủy</button>
+        </div>
+      </section>
+      <section class="card"><h2>Hàng chờ (mất phí đã xác nhận lên trước)</h2><div id="adminQueue"></div></section>
+      <section class="card"><h2>Lịch xem riêng</h2><div id="adminBookings"></div></section>
+      <section class="card"><h2>Chặn ngày/giờ bận</h2>
+        <form id="blockForm" class="form">
+          <label>Ngày<input name="date" type="date" required></label>
+          <label>Khung<select name="window"><option value="">Cả ngày</option><option value="01:00-04:00">01:00–04:00 sáng</option><option value="19:00-21:00">19:00–21:00</option></select></label>
+          <label>Ghi chú<input name="note" placeholder="Ví dụ: bận việc"></label>
+          <button class="btn btn-primary" type="submit">Chặn khung này</button></form>
+        <div id="adminBlocks"></div></section>
+      <section class="card"><h2>Bảng giá</h2><div id="adminPackages"></div>
+        <button id="addPackage" class="btn" type="button">+ Thêm gói</button></section>
+      <section class="card"><h2>Cài đặt</h2><form id="settingsForm" class="form">
+        <label>Link live TikTok<input name="tiktok_url" placeholder="https://www.tiktok.com/@.../live"></label>
+        <label>Thông tin thanh toán<textarea name="payment_text" rows="4"></textarea></label>
+        <button class="btn btn-primary" type="submit">Lưu cài đặt</button></form></section>
+    </section>
+  </main>
+  <p id="toast" class="toast" role="status"></p>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

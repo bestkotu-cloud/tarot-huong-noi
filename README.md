@@ -20,7 +20,68 @@ Mở `index.html` bằng trình duyệt. Khi `config.js` còn trống, web chạ
 Demo chỉ để xem giao diện — khách ở máy khác không thấy hàng chờ của nhau.
 Muốn dùng thật trên live thì làm 4 bước sau.
 
-## Bản sửa giao diện điện thoại + quản trị theo tab (mới nhất)
+## Bản rà soát đông khách (mới nhất, 17/12/2026)
+
+- Sửa hiệu năng khi live đông: hàng chờ/lịch sử lớn không còn làm
+  trang quản trị đơ (đếm lịch sử khách quay lại, định dạng ngày giờ,
+  mục Đã xem hiện 120 lượt gần nhất, hàng chờ công khai hiện 100
+  người đầu). Bấm nhanh liên tục các nút quản trị không còn chạy
+  trùng; ghi chú đang gõ dở, mục bổ trợ đang mở được giữ khi trang
+  tự cập nhật.
+- Bảo mật riêng tư: câu chuyện hiển thị chỉ lưu đúng phần đã tích
+  chọn (phần không chọn không còn nằm trong dữ liệu khách đọc được).
+- Khóa phía server (bắt buộc chạy lại `supabase-setup.sql`): hàng
+  đã đóng, gói đã ngừng bán, khung giờ bận/đã qua giờ Việt Nam,
+  khách đang có lượt/lịch active đều bị chặn ở database, kể cả
+  tab cũ hoặc gọi API thẳng. Mỗi trình duyệt chỉ có 1 lượt active
+  và 1 lịch active.
+- Khách: không gửi trùng 2 form, không mất lượt/lịch khi gửi chéo,
+  ngày sinh sai định dạng được báo ngay, ảnh bill HEIC/quá lớn được
+  hướng dẫn chụp màn hình, lỗi mạng hiện rõ thay vì báo sai trạng thái.
+
+## Bản bổ trợ quản trị theo vấn đề + công cụ tra cứu (mới nhất, 17/12/2026)
+
+- **Phía khách giữ nguyên**, chỉ thêm ô chọn **Vấn đề cần xem**:
+  Tình yêu / Công việc / Học tập / Khác trong cả 3 form hữu duyên,
+  chi tiết trên live và đặt lịch riêng. Ngày sinh vẫn ghi chữ tự do,
+  không bắt buộc, chỉ năm hoặc "không nhớ" đều được.
+- **Thông tin bổ trợ chỉ hiện phía quản trị** trong từng thẻ khách
+  (hàng chờ, lịch riêng, đã xem), khách không thấy: cung hoàng đạo,
+  tuổi con giáp tính theo Tết, ngũ hành nạp âm, số chủ đạo.
+  Đề xuất theo đúng vấn đề khách chọn:
+  - *Tình yêu:* keywords tình cảm của cung, điểm mạnh/yếu của cung và
+    số chủ đạo, độ hợp hai người % kèm breakdown tam hợp/lục hợp/
+    tứ hành xung/lục xung + nguyên tố cung + ngũ hành; độc thân thì
+    gợi ý hợp cung, hợp tuổi, hợp số.
+  - *Công việc:* keywords công việc, điểm mạnh/yếu, hợp ngành/lĩnh
+    vực, hợp cung/tuổi/số cộng sự.
+  - *Học tập:* số chủ đạo mạnh/yếu, hợp ngành học, gợi ý đi nước
+    ngoài/du học, keywords học tập của cung.
+  - *Khác:* tổng quan cung + số chủ đạo, tuổi hợp/khắc.
+  Phần trăm độ hợp chỉ là tham khảo mở đầu câu chuyện, không phán chắc.
+- **Tab Công cụ tra cứu** trong quản trị, gọn và ít phải gõ:
+  tra tarot gom theo bộ **Ẩn chính / Bộ Gậy / Bộ Cốc / Bộ Kiếm /
+  Bộ Tiền**, bấm bộ để mở/thu, bấm lá để xem nghĩa tình yêu /
+  công việc / tiền bạc + nghĩa ngược (đủ 78 lá); cung hoàng đạo gom
+  theo nguyên tố Lửa/Đất/Khí/Nước; năm sinh bấm nhanh con giáp hoặc
+  nhập năm để xem tam hợp, lục hợp, tứ hành xung, lục xung.
+  Ô tìm kiếm vẫn có để tra nhanh khi cần, dữ liệu nằm sẵn trong
+  trang nên tra được cả khi mạng chập chờn.
+- Vấn đề cần xem không hiện ở hàng chờ công khai, chỉ quản trị và
+  chính khách (khi sửa thông tin) thấy.
+- Đã kiểm tra hồi quy toàn bộ tính năng cũ + mới: 146 kiểm tra tự
+  động trên trang thật ở chế độ demo đều đạt, SQL parse bằng parser
+  Postgres thật đạt.
+
+**Cách cập nhật:** up đè lên GitHub 6 file: `index.html`,
+`styles.css`, `app.js`, `supabase-setup.sql`, `README.md`, `sw.js`
+(không cần up lại `config.js`, `logo.png`, `qr-thanh-toan.png`,
+`manifest.json`). Sau đó vào Supabase **SQL Editor** chạy lại toàn
+bộ `supabase-setup.sql` một lần — **bắt buộc** để thêm cột vấn đề
+cần xem, chạy lại an toàn, không mất dữ liệu. Up file xong bấm
+Ctrl+Shift+R ở trang quản trị nếu chưa thấy tab Công cụ tra cứu.
+
+## Bản sửa giao diện điện thoại + quản trị theo tab (trước đó)
 
 - **Ô tích follow + thả tim rõ trên điện thoại:** ô vuông lớn 32px, cả dòng
   bấm được, chưa tích hiện "Chưa tích", tích rồi nền trắng dấu ✓ đen và

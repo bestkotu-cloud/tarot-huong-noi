@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#000000">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="styles.css?v=20261215c">
+<link rel="stylesheet" href="styles.css?v=20261217b">
 </head>
 <body>
 <canvas id="stars" aria-hidden="true"></canvas>
@@ -134,6 +134,7 @@
           <button type="button" role="tab" data-admin-tab="archive" aria-selected="false">Đã xem</button>
           <button type="button" role="tab" data-admin-tab="stats" aria-selected="false">Thống kê</button>
           <button type="button" role="tab" data-admin-tab="packages" aria-selected="false">Bảng giá</button>
+          <button type="button" role="tab" data-admin-tab="tools" aria-selected="false">🔎 Công cụ tra cứu</button>
           <button type="button" role="tab" data-admin-tab="settings" aria-selected="false">Thiết lập</button>
         </nav>
       </div>
@@ -207,6 +208,57 @@
       <section class="card" id="packagesCard"><h2>Bảng giá</h2><div id="adminPackages"></div>
         <button id="addPackage" class="btn" type="button">+ Thêm gói</button></section>
       </div>
+            <div class="admin-pane" data-admin-pane="tools" hidden>
+      <section class="card" id="toolkitCard"><h2>Công cụ tra cứu (chỉ quản trị)</h2>
+        <p class="muted">Tra nhanh lúc live khi quên: cung hoàng đạo, 78 lá tarot theo tình yêu/công việc/tiền bạc, năm sinh tuổi hợp/khắc. Dữ liệu nằm sẵn trong trang, không cần mạng.</p>
+        <div class="row tool-tabs">
+          <button class="btn btn-small active" type="button" data-tool-tab="zodiac">Cung hoàng đạo</button>
+          <button class="btn btn-small" type="button" data-tool-tab="tarot">78 lá tarot</button>
+          <button class="btn btn-small" type="button" data-tool-tab="year">Năm sinh / tuổi</button>
+        </div>
+        <div data-tool-pane="zodiac">
+          <label class="tool-search">Tìm cung<input id="toolZodiacSearch" placeholder="VD: Sư Tử, Lửa, ghen…"></label>
+          <div id="toolZodiacList"></div>
+        </div>
+        <div data-tool-pane="tarot" hidden>
+          <div class="row admin-search">
+            <label>Tìm lá / ý nghĩa<input id="toolTarotSearch" placeholder="VD: The Tower, tiền, chia tay…"></label>
+            <label>Bộ<select id="toolTarotSuit">
+              <option value="">Tất cả 78 lá</option><option value="Ẩn chính">Ẩn chính (22)</option>
+              <option value="Gậy">Gậy</option><option value="Cốc">Cốc</option>
+              <option value="Kiếm">Kiếm</option><option value="Tiền">Tiền</option></select></label>
+          </div>
+          <div id="toolTarotList"></div>
+        </div>
+        <div data-tool-pane="year" hidden>
+          <div class="row admin-search">
+            <label>Năm sinh<input id="toolYear" type="number" min="1900" max="2100" placeholder="VD: 1998"></label>
+            <label>Hoặc chọn con giáp<select id="toolAnimal">
+              <option value="">— Chọn tuổi —</option>
+              <option value="0">Tý</option><option value="1">Sửu</option><option value="2">Dần</option>
+              <option value="3">Mão</option><option value="4">Thìn</option><option value="5">Tỵ</option>
+              <option value="6">Ngọ</option><option value="7">Mùi</option><option value="8">Thân</option>
+              <option value="9">Dậu</option><option value="10">Tuất</option><option value="11">Hợi</option>
+            </select></label>
+          </div>
+          <div class="row tool-animal-browse" aria-label="Chọn nhanh con giáp">
+            <button class="btn btn-small" type="button" data-tool-animal="0">Tý</button>
+            <button class="btn btn-small" type="button" data-tool-animal="1">Sửu</button>
+            <button class="btn btn-small" type="button" data-tool-animal="2">Dần</button>
+            <button class="btn btn-small" type="button" data-tool-animal="3">Mão</button>
+            <button class="btn btn-small" type="button" data-tool-animal="4">Thìn</button>
+            <button class="btn btn-small" type="button" data-tool-animal="5">Tỵ</button>
+            <button class="btn btn-small" type="button" data-tool-animal="6">Ngọ</button>
+            <button class="btn btn-small" type="button" data-tool-animal="7">Mùi</button>
+            <button class="btn btn-small" type="button" data-tool-animal="8">Thân</button>
+            <button class="btn btn-small" type="button" data-tool-animal="9">Dậu</button>
+            <button class="btn btn-small" type="button" data-tool-animal="10">Tuất</button>
+            <button class="btn btn-small" type="button" data-tool-animal="11">Hợi</button>
+          </div>
+          <div id="toolYearResult"></div>
+        </div>
+      </section>
+      </div>
       <div class="admin-pane" data-admin-pane="settings" hidden>
       <section class="card" id="settingsCard"><h2>Cài đặt</h2><form id="settingsForm" class="form">
         <label>Link live TikTok<input name="tiktok_url" placeholder="https://www.tiktok.com/@.../live"></label>
@@ -235,7 +287,7 @@
   <div id="toast" class="toast" role="status"><span id="toastText"></span><button id="toastAction" class="btn btn-small" type="button" hidden></button></div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=20261215c"></script>
-<script src="app.js?v=20261215c"></script>
+<script src="config.js?v=20261217b"></script>
+<script src="app.js?v=20261217b"></script>
 </body>
 </html>

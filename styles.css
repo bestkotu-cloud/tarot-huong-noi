@@ -313,3 +313,39 @@ details.admin-note textarea{margin:8px 0}
 .admin-tabs button{min-height:56px;font-size:1.05rem;font-weight:650;border-radius:999px;padding:12px 18px;border:1px solid var(--neon-soft);background:rgba(10,13,15,.95);color:#fff;cursor:pointer;box-shadow:0 0 14px var(--neon-faint)}
 .admin-tabs button.active{background:#fff;color:#000;border-color:#fff;box-shadow:0 0 24px var(--neon-soft)}
 .admin-tabs button:active{transform:scale(.98)}
+
+/* Bổ trợ quản trị + công cụ tra cứu (17/12/2026) */
+.topic-pill{border-color:var(--neon-soft);color:#fff}
+details.admin-insight{margin:14px 0;border:1px solid var(--neon-dim);border-radius:14px;
+  padding:10px 14px;background:var(--neon-faint)}
+details.admin-insight summary{cursor:pointer;min-height:44px;display:flex;align-items:center;
+  font-weight:700;font-size:1.02rem}
+.insight-body{font-size:.98rem;line-height:1.6}
+.insight-body p{margin:.55em 0;overflow-wrap:anywhere}
+.insight-pill{margin:2px 2px 2px 0}
+.compat-box{border:1px solid var(--neon-soft);border-radius:12px;padding:12px 14px;margin:10px 0}
+.compat-box ul{margin:.4em 0;padding-left:20px}
+.compat-bar{height:12px;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden;margin:8px 0}
+.compat-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--neon),#fff)}
+.tool-tabs{gap:8px;margin:12px 0}
+.tool-tabs .btn.active{background:#fff;color:#000;font-weight:700}
+.tool-search{display:grid;gap:6px;margin:10px 0}
+.tool-item{border:1px solid rgba(255,255,255,.16);border-radius:12px;padding:10px 14px;margin:8px 0}
+.tool-item summary{cursor:pointer;min-height:40px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tool-item .meta{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;margin-top:8px;color:#dfe3e5}
+.tool-result .meta{margin-top:8px}
+@media(max-width:560px){.insight-body{font-size:.95rem}.tool-tabs .btn{flex:1 1 30%}}
+
+.tool-group{border:1px solid var(--neon-dim);border-radius:14px;padding:8px 12px;margin:10px 0;background:rgba(255,255,255,.02)}
+.tool-group>summary{cursor:pointer;min-height:48px;display:flex;align-items:center;gap:8px;font-size:1.08rem}
+.tool-group .tool-item{margin:8px 0}
+.tool-animal-browse{gap:8px;margin:10px 0}
+.tool-animal-browse .btn{flex:1 1 15%;margin:0}
+.tool-animal-browse .btn.active{background:#fff;color:#000;font-weight:700}
+
+/* Rà soát đông khách 17/12: chống tràn ngang trên điện thoại nhỏ */
+html,body{overflow-x:clip}
+.payment-text,.queue-name,.admin-name,.admin-question,.meta,#myDetail,#myPosition,#siteUrlText,.story-text,.story-note{overflow-wrap:anywhere}
+.tabs .tab{min-width:0}
+.admin-tabs button{min-width:0}
+img{max-width:100%}

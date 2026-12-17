@@ -49,6 +49,7 @@ create table if not exists public.queue_entries (
   visitor_id text check (visitor_id is null or char_length(visitor_id) <= 64),
   question text not null check (char_length(question) between 1 and 600),
   note text default '' check (char_length(note) <= 400),
+  topic text not null default 'other' check (topic in ('love','work','study','other')),
   package_id uuid references public.packages(id),
   bill_path text, created_at timestamptz default now(), confirmed_at timestamptz
 );
@@ -71,6 +72,7 @@ create table if not exists public.bookings (
   visitor_id text check (visitor_id is null or char_length(visitor_id) <= 64),
   question text not null check (char_length(question) between 1 and 600),
   note text default '' check (char_length(note) <= 400),
+  topic text not null default 'other' check (topic in ('love','work','study','other')),
   contact text not null check (char_length(contact) between 9 and 40),
   bill_path text, created_at timestamptz default now()
 );
@@ -94,6 +96,20 @@ alter table public.bookings add column if not exists price_snapshot int;
 alter table public.bookings add column if not exists package_name_snapshot text;
 alter table public.bookings add column if not exists admin_note text default '';
 alter table public.bookings add column if not exists confirmed_at timestamptz;
+-- Vấn đề cần xem (17/12/2026): khách chọn tình yêu/công việc/học tập/khác.
+-- Chỉ quản trị + chính khách (qua token) thấy; KHÔNG đưa vào public_queue.
+alter table public.queue_entries add column if not exists topic text default 'other';
+alter table public.bookings add column if not exists topic text default 'other';
+update public.queue_entries set topic='other' where topic is null or topic not in ('love','work','study','other');
+update public.bookings set topic='other' where topic is null or topic not in ('love','work','study','other');
+alter table public.queue_entries alter column topic set default 'other';
+alter table public.bookings alter column topic set default 'other';
+alter table public.queue_entries drop constraint if exists queue_entries_topic_check;
+alter table public.queue_entries add constraint queue_entries_topic_check
+  check (topic in ('love','work','study','other'));
+alter table public.bookings drop constraint if exists bookings_topic_check;
+alter table public.bookings add constraint bookings_topic_check
+  check (topic in ('love','work','study','other'));
 alter table public.queue_entries drop constraint if exists queue_entries_status_check;
 alter table public.queue_entries add constraint queue_entries_status_check
   check (status in ('waiting','confirmed','serving','done','skipped','cancelled'));
@@ -293,16 +309,17 @@ begin
   where client_token=p_token and status in ('pending','confirmed');
   get diagnostics n = row_count; return n > 0;
 end $$;
-create or replace function public.get_my_details(p_token uuid)
+drop function if exists public.get_my_details(uuid);
+create function public.get_my_details(p_token uuid)
 returns table(kind text, display_name text, partner_name text, relationship text,
-  tiktok_name text, dob text, partner_dob text, question text, note text, contact text, status text)
+  tiktok_name text, dob text, partner_dob text, question text, note text, contact text, status text, topic text)
 language sql security definer set search_path = public as $$
   select 'queue', display_name, partner_name, relationship, tiktok_name, dob,
-    partner_dob, question, note, ''::text, status
+    partner_dob, question, note, ''::text, status, coalesce(topic,'other')
   from public.queue_entries where client_token=p_token
   union all
   select 'booking', display_name, partner_name, relationship, tiktok_name, dob,
-    partner_dob, question, note, contact, status
+    partner_dob, question, note, contact, status, coalesce(topic,'other')
   from public.bookings where client_token=p_token
   limit 1;
 $$;
@@ -355,6 +372,63 @@ begin
   where client_token=p_token and status in ('pending','confirmed');
   get diagnostics n = row_count; return n > 0;
 end $$;
+
+-- Bản sửa thông tin kèm vấn đề cần xem (17/12/2026). Giữ bản cũ ở trên
+-- để trang khách còn cache cũ vẫn sửa được; bản mới gọi 2 hàm dưới.
+create or replace function public.edit_my_entry(p_token uuid, p_display_name text,
+  p_partner_name text, p_relationship text, p_tiktok_name text, p_dob text,
+  p_partner_dob text, p_question text, p_note text, p_topic text)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if char_length(coalesce(p_display_name,'')) not between 1 and 80
+     or char_length(coalesce(p_relationship,'')) not between 1 and 160
+     or char_length(coalesce(p_tiktok_name,'')) not between 1 and 80
+     or char_length(coalesce(p_question,'')) not between 1 and 600
+     or char_length(coalesce(p_partner_name,'')) > 80
+     or char_length(coalesce(p_note,'')) > 400
+     or char_length(coalesce(p_dob,'')) > 40
+     or char_length(coalesce(p_partner_dob,'')) > 40
+     or coalesce(p_topic,'other') not in ('love','work','study','other') then
+    raise exception 'invalid_input';
+  end if;
+  update public.queue_entries set display_name=p_display_name,
+    partner_name=coalesce(p_partner_name,''), relationship=p_relationship,
+    tiktok_name=p_tiktok_name, dob=coalesce(p_dob,''),
+    partner_dob=coalesce(p_partner_dob,''), question=p_question,
+    note=coalesce(p_note,''), topic=coalesce(p_topic,'other')
+  where client_token=p_token and status in ('waiting','confirmed');
+  get diagnostics n = row_count; return n > 0;
+end $$;
+create or replace function public.edit_my_booking(p_token uuid, p_display_name text,
+  p_partner_name text, p_relationship text, p_tiktok_name text, p_dob text,
+  p_partner_dob text, p_question text, p_note text, p_contact text, p_topic text)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if char_length(coalesce(p_display_name,'')) not between 1 and 80
+     or char_length(coalesce(p_relationship,'')) not between 1 and 160
+     or char_length(coalesce(p_tiktok_name,'')) not between 1 and 80
+     or char_length(coalesce(p_question,'')) not between 1 and 600
+     or char_length(coalesce(p_partner_name,'')) > 80
+     or char_length(coalesce(p_note,'')) > 400
+     or char_length(coalesce(p_dob,'')) > 40
+     or char_length(coalesce(p_partner_dob,'')) > 40
+     or coalesce(p_topic,'other') not in ('love','work','study','other')
+     or char_length(regexp_replace(coalesce(p_contact,''),'\D','','g')) < 9 then
+    raise exception 'invalid_input';
+  end if;
+  update public.bookings set display_name=p_display_name,
+    partner_name=coalesce(p_partner_name,''), relationship=p_relationship,
+    tiktok_name=p_tiktok_name, dob=coalesce(p_dob,''),
+    partner_dob=coalesce(p_partner_dob,''), question=p_question,
+    note=coalesce(p_note,''), contact=p_contact, topic=coalesce(p_topic,'other')
+  where client_token=p_token and status in ('pending','confirmed');
+  get diagnostics n = row_count; return n > 0;
+end $$;
+grant execute on function public.edit_my_entry(uuid,text,text,text,text,text,text,text,text,text) to anon, authenticated;
+grant execute on function public.edit_my_booking(uuid,text,text,text,text,text,text,text,text,text,text) to anon, authenticated;
+
 grant execute on function public.cancel_my_entry(uuid) to anon, authenticated;
 grant execute on function public.cancel_my_booking(uuid) to anon, authenticated;
 grant execute on function public.get_my_details(uuid) to anon, authenticated;
@@ -490,3 +564,143 @@ exception when duplicate_object then null; end $$;
 do $$ begin
   alter publication supabase_realtime add table public.bookings;
 exception when duplicate_object then null; end $$;
+
+-- ============================================================
+-- Rà soát đông khách 17/12/2026 (chạy lại toàn bộ file vẫn an toàn,
+-- BẮT BUỘC chạy lại để các khóa dưới đây có hiệu lực)
+-- ============================================================
+-- 1) Câu chuyện hiển thị: dọn dữ liệu cũ chỉ giữ phần đã tích chọn
+--    (bảng settings khách đọc được qua API, không lưu phần riêng).
+update public.settings set value = jsonb_build_object(
+  'name', case when coalesce((value->'fields'->>'name')::boolean,true) then coalesce(value->>'name','') else '' end,
+  'relationship', case when coalesce((value->'fields'->>'relationship')::boolean,true) then coalesce(value->>'relationship','') else '' end,
+  'question', case when coalesce((value->'fields'->>'question')::boolean,true) then coalesce(value->>'question','') else '' end,
+  'note', case when coalesce((value->'fields'->>'note')::boolean,false) then coalesce(value->>'note','') else '' end,
+  'fields', coalesce(value->'fields','{"name":true,"relationship":true,"question":true,"note":false}'::jsonb))
+where key='story' and jsonb_typeof(value)='object';
+-- Khách chỉ đọc được các khóa cài đặt công khai, không đọc khóa lạ.
+drop policy if exists set_read on public.settings;
+create policy set_read on public.settings for select
+  using (key in ('free_open','paid_open','tiktok_url','payment_text','story','avg_minutes')
+         or public.is_admin());
+
+-- 2) Khóa phía server: hàng đóng / gói ngừng bán / khung bận / giờ đã qua
+--    đều bị chặn ở database, không chỉ ở giao diện (tab cũ, gọi API thẳng).
+create or replace function public.setting_open(p_key text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select (value)::boolean from public.settings where key=p_key), true);
+$$;
+create or replace function public.package_available(p_id uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.packages
+    where id=p_id and active and not coalesce(deleted,false));
+$$;
+create or replace function public.booking_slot_ok(p_date date, p_window text,
+  p_start text, p_duration int)
+returns boolean language sql stable security definer set search_path = public as $$
+  select
+    -- giờ bắt đầu + thời lượng nằm trong khung đã chọn
+    (split_part(p_start,':',1)::int*60 + split_part(p_start,':',2)::int
+       >= split_part(split_part(p_window,'-',1),':',1)::int*60
+          + split_part(split_part(p_window,'-',1),':',2)::int)
+    and (split_part(p_start,':',1)::int*60 + split_part(p_start,':',2)::int + p_duration
+       <= split_part(split_part(p_window,'-',2),':',1)::int*60
+          + split_part(split_part(p_window,'-',2),':',2)::int)
+    -- không trùng khung chủ kênh đã chặn bận
+    and not exists (select 1 from public.blocked_slots b
+      where b.date=p_date and (b.window_label is null or b.window_label=p_window))
+    -- chưa qua giờ theo giờ Việt Nam (cho phép lệch 5 phút lúc tải bill)
+    and ((p_date + p_start::time) at time zone 'Asia/Ho_Chi_Minh'
+         > now() - interval '5 minutes')
+    and p_date <= (now() at time zone 'Asia/Ho_Chi_Minh')::date + 90;
+$$;
+
+drop policy if exists queue_insert on public.queue_entries;
+create policy queue_insert on public.queue_entries for insert
+  with check (status = 'waiting' and confirmed_at is null
+    and coalesce(admin_note,'') = '' and coalesce(manual_order,0) = 0
+    and visitor_id is not null and char_length(visitor_id) between 8 and 64
+    and public.visitor_active_queue(visitor_id) < 1
+    and public.visitor_active_bookings(visitor_id) < 1
+    and ((type = 'free' and package_id is null and bill_path is null
+          and public.setting_open('free_open'))
+      or (type = 'paid' and package_id is not null
+          and public.setting_open('paid_open')
+          and public.package_available(package_id)
+          and bill_path like client_token::text || '/%')));
+drop policy if exists booking_insert on public.bookings;
+create policy booking_insert on public.bookings for insert
+  with check (status = 'pending' and package_id is not null
+    and coalesce(admin_note,'') = ''
+    and visitor_id is not null and char_length(visitor_id) between 8 and 64
+    and public.visitor_active_bookings(visitor_id) < 1
+    and public.visitor_active_queue(visitor_id) < 1
+    and public.package_available(package_id)
+    and public.booking_slot_ok(date, window_label, start_time, duration)
+    and bill_path like client_token::text || '/%');
+
+-- 3) Chống 2 tab cùng lúc tạo 2 lượt active cho 1 trình duyệt.
+--    Nếu dữ liệu cũ đã có trùng, bỏ qua index thay vì làm hỏng cả file SQL.
+do $$ begin
+  create unique index if not exists queue_one_active_per_visitor
+    on public.queue_entries (visitor_id)
+    where visitor_id is not null and status in ('waiting','confirmed','serving');
+exception when others then
+  raise notice 'Bo qua index queue_one_active_per_visitor: %', sqlerrm;
+end $$;
+do $$ begin
+  create unique index if not exists booking_one_active_per_visitor
+    on public.bookings (visitor_id)
+    where visitor_id is not null and status in ('pending','confirmed');
+exception when others then
+  raise notice 'Bo qua index booking_one_active_per_visitor: %', sqlerrm;
+end $$;
+
+-- 4) Khách không tự khai được thời gian/snapshot (chống nhảy hàng, bóp méo
+--    thống kê): server ép created_at=now(), xóa done/confirmed/snapshot
+--    tự khai; snapshot gói do trigger snapshot_* điền lại sau đó.
+create or replace function public.force_customer_insert_fields()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  new.created_at := now();
+  new.done_at := null;
+  if tg_table_name = 'queue_entries' then
+    new.confirmed_at := null;
+    new.price_snapshot := null;
+    new.package_name_snapshot := null;
+  end if;
+  if tg_table_name = 'bookings' then
+    new.confirmed_at := null;
+    new.price_snapshot := null;
+    new.package_name_snapshot := null;
+  end if;
+  return new;
+end $$;
+-- Trigger tên đứng trước trg_snapshot_* theo thứ tự alphabet để snapshot
+-- được điền sau khi đã xóa giá trị tự khai.
+drop trigger if exists trg_a_force_fields on public.queue_entries;
+create trigger trg_a_force_fields before insert on public.queue_entries
+  for each row execute function public.force_customer_insert_fields();
+drop trigger if exists trg_a_force_fields on public.bookings;
+create trigger trg_a_force_fields before insert on public.bookings
+  for each row execute function public.force_customer_insert_fields();
+create or replace function public.force_page_view_time()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin new.created_at := now(); return new; end $$;
+drop trigger if exists trg_force_page_view_time on public.page_views;
+create trigger trg_force_page_view_time before insert on public.page_views
+  for each row execute function public.force_page_view_time();
+
+-- 5) Chặn giờ không trùng lặp + index cho truy vấn quản trị đông khách.
+do $$ begin
+  create unique index if not exists blocked_slots_unique_day_window
+    on public.blocked_slots (date, coalesce(window_label,''));
+exception when others then
+  raise notice 'Bo qua index blocked_slots_unique_day_window: %', sqlerrm;
+end $$;
+create index if not exists queue_entries_status_created_idx
+  on public.queue_entries (status, created_at);
+create index if not exists bookings_status_date_idx
+  on public.bookings (status, date, start_time);
+create index if not exists blocked_slots_date_idx
+  on public.blocked_slots (date);

@@ -5,5 +5,6 @@ window.TAROT_CONFIG = {
   SUPABASE_URL: "https://aprsuajdnurnulkxrshh.supabase.co",
   SUPABASE_ANON_KEY: "sb_publishable_i6UlWcjzBSY0BzfJnSXyKQ_AEVXgFIu",
   TIKTOK_URL: "https://www.tiktok.com/@dxt_98257",
-  ADMIN_EMAIL: ""
+  ADMIN_EMAIL: "",
+  TURNSTILE_SITE_KEY: "" // tùy chọn chống spam, để trống = tắt (xem README)
 };

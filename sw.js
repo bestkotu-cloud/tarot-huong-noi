@@ -1,4 +1,4 @@
-const CACHE = "tarot-huong-noi-v3";
+const CACHE = "tarot-huong-noi-v5";
 const STATIC = ["./", "./index.html", "./styles.css", "./app.js", "./config.js", "./manifest.json", "./logo.png", "./qr-thanh-toan.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(STATIC)).then(() => self.skipWaiting()));

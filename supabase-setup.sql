@@ -100,6 +100,11 @@ alter table public.bookings add column if not exists confirmed_at timestamptz;
 -- Chỉ quản trị + chính khách (qua token) thấy; KHÔNG đưa vào public_queue.
 alter table public.queue_entries add column if not exists topic text default 'other';
 alter table public.bookings add column if not exists topic text default 'other';
+-- Mô tả theo vấn đề (công việc/ngành học/vấn đề khác), 21/12/2026.
+alter table public.queue_entries add column if not exists detail text default '';
+alter table public.bookings add column if not exists detail text default '';
+update public.queue_entries set detail='' where detail is null;
+update public.bookings set detail='' where detail is null;
 update public.queue_entries set topic='other' where topic is null or topic not in ('love','work','study','other');
 update public.bookings set topic='other' where topic is null or topic not in ('love','work','study','other');
 alter table public.queue_entries alter column topic set default 'other';
@@ -704,3 +709,106 @@ create index if not exists bookings_status_date_idx
   on public.bookings (status, date, start_time);
 create index if not exists blocked_slots_date_idx
   on public.blocked_slots (date);
+
+
+-- ============================================================
+-- Form theo vấn đề + mô tả detail (21/12/2026, chạy lại an toàn)
+-- relationship = tình trạng theo vấn đề; detail = mô tả công việc/
+-- ngành học/vấn đề; partner_* chỉ dùng cho tình yêu.
+-- ============================================================
+alter table public.queue_entries add column if not exists detail text default '';
+alter table public.bookings add column if not exists detail text default '';
+update public.queue_entries set detail='' where detail is null;
+update public.bookings set detail='' where detail is null;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname='queue_detail_len') then
+    alter table public.queue_entries add constraint queue_detail_len
+      check (char_length(coalesce(detail,'')) <= 400);
+  end if;
+  if not exists (select 1 from pg_constraint where conname='booking_detail_len') then
+    alter table public.bookings add constraint booking_detail_len
+      check (char_length(coalesce(detail,'')) <= 400);
+  end if;
+end $$;
+-- Lượt cũ không phải tình yêu mà còn dữ liệu người ấy do form cũ:
+-- giữ nguyên để không mất dữ liệu, giao diện mới không hiện nữa.
+drop function if exists public.get_my_details(uuid);
+create function public.get_my_details(p_token uuid)
+returns table(kind text, display_name text, partner_name text, relationship text,
+  tiktok_name text, dob text, partner_dob text, question text, note text,
+  contact text, status text, topic text, detail text)
+language sql security definer set search_path = public as $$
+  select 'queue', display_name, partner_name, relationship, tiktok_name, dob,
+    partner_dob, question, note, ''::text, status, coalesce(topic,'other'),
+    coalesce(detail,'')
+  from public.queue_entries where client_token = p_token
+  union all
+  select 'booking', display_name, partner_name, relationship, tiktok_name, dob,
+    partner_dob, question, note, contact, status, coalesce(topic,'other'),
+    coalesce(detail,'')
+  from public.bookings where client_token = p_token
+  limit 1;
+$$;
+create or replace function public.edit_my_entry(p_token uuid, p_display_name text,
+  p_partner_name text, p_relationship text, p_tiktok_name text, p_dob text,
+  p_partner_dob text, p_question text, p_note text, p_topic text, p_detail text)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if char_length(coalesce(p_display_name,'')) not between 1 and 80
+     or char_length(coalesce(p_relationship,'')) not between 1 and 160
+     or char_length(coalesce(p_tiktok_name,'')) not between 1 and 80
+     or char_length(coalesce(p_question,'')) not between 1 and 600
+     or char_length(coalesce(p_partner_name,'')) > 80
+     or char_length(coalesce(p_note,'')) > 400
+     or char_length(coalesce(p_detail,'')) > 400
+     or char_length(coalesce(p_dob,'')) > 40
+     or char_length(coalesce(p_partner_dob,'')) > 40
+     or coalesce(p_topic,'other') not in ('love','work','study','other') then
+    raise exception 'invalid_input';
+  end if;
+  update public.queue_entries set display_name=p_display_name,
+    partner_name=case when coalesce(p_topic,'other')='love' then coalesce(p_partner_name,'') else '' end,
+    relationship=p_relationship,
+    tiktok_name=p_tiktok_name, dob=coalesce(p_dob,''),
+    partner_dob=case when coalesce(p_topic,'other')='love' then coalesce(p_partner_dob,'') else '' end,
+    question=p_question, note=coalesce(p_note,''),
+    topic=coalesce(p_topic,'other'),
+    detail=case when coalesce(p_topic,'other')='love' then '' else coalesce(p_detail,'') end
+  where client_token = p_token and status in ('waiting','confirmed');
+  get diagnostics n = row_count; return n > 0;
+end $$;
+create or replace function public.edit_my_booking(p_token uuid, p_display_name text,
+  p_partner_name text, p_relationship text, p_tiktok_name text, p_dob text,
+  p_partner_dob text, p_question text, p_note text, p_contact text,
+  p_topic text, p_detail text)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if char_length(coalesce(p_display_name,'')) not between 1 and 80
+     or char_length(coalesce(p_relationship,'')) not between 1 and 160
+     or char_length(coalesce(p_tiktok_name,'')) not between 1 and 80
+     or char_length(coalesce(p_question,'')) not between 1 and 600
+     or char_length(coalesce(p_partner_name,'')) > 80
+     or char_length(coalesce(p_note,'')) > 400
+     or char_length(coalesce(p_detail,'')) > 400
+     or char_length(coalesce(p_dob,'')) > 40
+     or char_length(coalesce(p_partner_dob,'')) > 40
+     or coalesce(p_topic,'other') not in ('love','work','study','other')
+     or char_length(regexp_replace(coalesce(p_contact,''),'\D','','g')) < 9 then
+    raise exception 'invalid_input';
+  end if;
+  update public.bookings set display_name=p_display_name,
+    partner_name=case when coalesce(p_topic,'other')='love' then coalesce(p_partner_name,'') else '' end,
+    relationship=p_relationship,
+    tiktok_name=p_tiktok_name, dob=coalesce(p_dob,''),
+    partner_dob=case when coalesce(p_topic,'other')='love' then coalesce(p_partner_dob,'') else '' end,
+    question=p_question, note=coalesce(p_note,''), contact=p_contact,
+    topic=coalesce(p_topic,'other'),
+    detail=case when coalesce(p_topic,'other')='love' then '' else coalesce(p_detail,'') end
+  where client_token = p_token and status in ('pending','confirmed');
+  get diagnostics n = row_count; return n > 0;
+end $$;
+grant execute on function public.get_my_details(uuid) to anon, authenticated;
+grant execute on function public.edit_my_entry(uuid,text,text,text,text,text,text,text,text,text,text) to anon, authenticated;
+grant execute on function public.edit_my_booking(uuid,text,text,text,text,text,text,text,text,text,text,text) to anon, authenticated;

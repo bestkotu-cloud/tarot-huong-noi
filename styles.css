@@ -349,3 +349,23 @@ html,body{overflow-x:clip}
 .tabs .tab{min-width:0}
 .admin-tabs button{min-width:0}
 img{max-width:100%}
+
+/* Form chọn vấn đề trước + đọc câu chuyện (21/12/2026) */
+.form label.topic-first{grid-column:1/-1;border:1px solid var(--neon-soft);border-radius:14px;
+  padding:14px;background:var(--neon-faint);box-shadow:0 0 18px var(--neon-faint);font-weight:700}
+.form label.topic-first select{min-height:52px;font-size:1.08rem;font-weight:700}
+.topic-fields{display:grid;gap:12px;grid-column:1/-1}
+@media(min-width:900px){.topic-fields{grid-template-columns:1fr 1fr}
+  .topic-fields .topic-prompt,.topic-fields .topic-detail{grid-column:1/-1}}
+.topic-prompt{display:grid;gap:4px;border:1px dashed var(--neon-soft);border-radius:12px;
+  padding:14px;color:var(--muted)}
+.topic-prompt strong{color:#fff}
+.topic-fields label{animation:paneIn .35s var(--ease) both}
+.tts-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0;
+  border:1px solid var(--neon-soft);border-radius:14px;padding:10px 12px;background:var(--neon-faint)}
+.tts-bar[hidden]{display:none!important}
+.tts-bar #ttsStatus{font-weight:700;overflow-wrap:anywhere}
+.tts-rate{display:flex;align-items:center;gap:6px}
+.tts-rate select{min-height:44px;width:auto}
+.tts-row{gap:8px}
+@media(max-width:560px){.tts-bar .btn{flex:1 1 40%}.tts-rate{flex:1 1 100%}}

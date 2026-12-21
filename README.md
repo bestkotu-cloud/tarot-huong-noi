@@ -20,6 +20,39 @@ Mở `index.html` bằng trình duyệt. Khi `config.js` còn trống, web chạ
 Demo chỉ để xem giao diện — khách ở máy khác không thấy hàng chờ của nhau.
 Muốn dùng thật trên live thì làm 4 bước sau.
 
+## Bản form theo vấn đề + đọc câu chuyện (mới nhất, 21/12/2026)
+
+- **Chọn vấn đề trước:** cả 3 form khách (hữu duyên, chi tiết trên
+  live, đặt lịch riêng) đều bắt đầu bằng ô **Bước 1 · Vấn đề cần
+  xem**. Chọn xong form mới hiện đúng trường của vấn đề đó, chọn ở
+  một tab thì hai form còn lại theo cùng vấn đề:
+  - *Tình yêu:* người ấy + ngày sinh người ấy (không bắt buộc, kể cả
+    khi độc thân), tình trạng mối quan hệ (độc thân/mập mờ/có người
+    yêu/đã kết hôn/đã chia tay/khác tự ghi), ghi chú gợi ý thời gian yêu.
+  - *Công việc:* không còn người ấy/độc thân; tình trạng công việc
+    (đang có việc/thất nghiệp/đang tìm việc/tự kinh doanh/đang đi
+    học/đang du học/khác tự ghi), mô tả công việc, ghi chú gợi ý thời
+    gian làm việc/kinh nghiệm.
+  - *Học tập:* tình trạng học tập (cấp 3/đại học/du học/ôn thi/đã tốt
+    nghiệp/khác), ngành/trường, ghi chú thời gian học/dự định.
+  - *Khác:* tình trạng + mô tả tự ghi.
+  Sửa thông tin lượt của khách cũng đổi trường theo vấn đề. Thẻ quản
+  trị, lịch riêng, đã xem và CSV ghi nhãn đúng theo vấn đề; bổ trợ
+  quản trị của công việc/học tập không hiện người ấy/độ hợp.
+- **Đọc câu chuyện (TTS):** mỗi thẻ khách/lịch riêng/đã xem có nút
+  **🔊 Đọc câu chuyện**; thanh câu chuyện đang hiển thị và hộp chọn
+  phần hiển thị cũng có nút đọc. Dùng giọng đọc sẵn của Chrome, ưu
+  tiên giọng Google tiếng Việt nếu máy có, có tạm dừng/đọc tiếp/dừng
+  và chọn tốc độ. Không gọi dịch vụ ngoài, dữ liệu không rời máy.
+- **Dữ liệu:** thêm cột `detail` (mô tả theo vấn đề) cho
+  `queue_entries` + `bookings`; `relationship` giữ tình trạng theo
+  vấn đề, `partner_*` chỉ dùng cho tình yêu. **Bắt buộc chạy lại
+  toàn bộ `supabase-setup.sql`** một lần (an toàn, không mất dữ liệu,
+  không đụng bảng giá/gói đang bán). Lượt cũ vẫn hiện bình thường.
+- **Cập nhật:** up đè `index.html`, `styles.css`, `app.js`,
+  `supabase-setup.sql`, `sw.js`, `README.md` lên GitHub rồi chạy lại
+  SQL. Không cần up `config.js`, logo, QR, `manifest.json`.
+
 ## Bản rà soát đông khách (mới nhất, 17/12/2026)
 
 - Sửa hiệu năng khi live đông: hàng chờ/lịch sử lớn không còn làm

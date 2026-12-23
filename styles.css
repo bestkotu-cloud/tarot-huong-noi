@@ -368,4 +368,19 @@ img{max-width:100%}
 .tts-rate{display:flex;align-items:center;gap:6px}
 .tts-rate select{min-height:44px;width:auto}
 .tts-row{gap:8px}
+.tts-settings{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
+.tts-voice-label{display:flex;align-items:center;gap:6px;font-weight:700}
+.tts-voice-label select{min-height:44px;max-width:min(420px,78vw)}
+#ttsVoiceInfo{overflow-wrap:anywhere}
+#ttsVoiceInfo.tts-warning{color:#ffd166;font-weight:700}
 @media(max-width:560px){.tts-bar .btn{flex:1 1 40%}.tts-rate{flex:1 1 100%}}
+
+.free-once-notice{border:2px solid #ffb020;border-radius:14px;padding:16px;margin:14px 0;background:rgba(255,176,32,.08)}
+.free-once-msg{font-size:1.15rem;font-weight:700;line-height:1.5;margin:0 0 12px}
+.free-once-notice textarea{width:100%;margin-top:6px}
+.free-once-pill{border-color:#ffb020;color:#ffb020}
+.plea-item{border-color:#ffb020}
+/* Rà soát 23/12: pill/badge/toast không tràn ngang trên điện thoại hẹp */
+.live-head .pill,.archive-item .pill{white-space:normal;overflow-wrap:anywhere}
+.pkg-badge{overflow-wrap:anywhere}
+#toast{overflow-wrap:anywhere;max-width:min(92vw,560px)}

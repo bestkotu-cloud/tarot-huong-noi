@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#000000">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="styles.css?v=20261221a">
+<link rel="stylesheet" href="styles.css?v=20261223c">
 </head>
 <body>
 <canvas id="stars" aria-hidden="true"></canvas>
@@ -59,6 +59,15 @@
             <a class="follow-link" href="https://www.tiktok.com/@dxt_98257" target="_blank" rel="noopener">Mở kênh TikTok @dxt_98257</a>
             để follow và thả tim, rồi quay lại xếp hàng.</p>
           <p id="freeClosed" class="closed" hidden>Hiện tại hàng hữu duyên đang đóng. Bạn quay lại live sau nhé, hoặc chọn xem chi tiết / đặt lịch riêng.</p>
+          <div id="freeOnceNotice" class="free-once-notice" hidden>
+            <p class="free-once-msg">bạn đã được hữu duyên rồi hãy năn nỉ reader hoặc chuyển sang xem mất phí nhé</p>
+            <label>Lời năn nỉ gửi reader<textarea id="freePleaMessage" rows="3" maxlength="300" placeholder="VD: Reader ơi cho mình xin thêm 1 lần hữu duyên nữa ạ, mình hứa follow và thả tim đầy đủ…"></textarea></label>
+            <div class="row">
+              <button id="freePleaBtn" class="btn btn-primary" type="button">Gửi yêu cầu năn nỉ reader</button>
+              <button id="freeOncePaidBtn" class="btn" type="button">Chuyển sang xem mất phí</button>
+            </div>
+            <p id="freePleaStatus" class="muted" role="status"></p>
+          </div>
           <form id="freeForm" class="form"></form></section>
         <section id="tab-paid" class="card tabpane" hidden><h2>Xem chi tiết mất phí trên live</h2>
           <p class="muted">Chọn gói, chuyển khoản rồi gửi ảnh bill. Bill được xác nhận xong, bạn tự nhảy lên trước toàn bộ hàng hữu duyên.</p>
@@ -130,6 +139,12 @@
             <button id="hideStory" class="btn btn-primary" type="button">Ẩn hiển thị câu chuyện</button>
           </div>
         </div>
+        <div class="tts-settings" aria-label="Cài đặt giọng đọc câu chuyện">
+          <label class="tts-voice-label">Giọng đọc
+            <select id="ttsVoice"><option value="">Tự động (Google tiếng Việt)</option></select></label>
+          <button id="ttsTest" class="btn btn-small" type="button">🔊 Nghe thử giọng</button>
+          <span id="ttsVoiceInfo" class="muted">Đang tải danh sách giọng đọc…</span>
+        </div>
         <div id="ttsBar" class="tts-bar" hidden>
           <span id="ttsStatus">Đang đọc câu chuyện</span>
           <button id="ttsPause" class="btn btn-small" type="button">⏸ Tạm dừng</button>
@@ -141,7 +156,7 @@
         </div>
         <p class="admin-back"><a href="#" class="backCustomer">← Xem giao diện khách</a></p>
         <nav class="admin-tabs" role="tablist" aria-label="Mục quản trị">
-          <button type="button" role="tab" data-admin-tab="live" aria-selected="true">🔴 Live · Hàng chờ <span id="pendingBadge" class="pill paid" hidden></span></button>
+          <button type="button" role="tab" data-admin-tab="live" aria-selected="true">🔴 Live · Hàng chờ <span id="pendingBadge" class="pill paid" hidden></span> <span id="pleaBadge" class="pill paid" hidden></span></button>
           <button type="button" role="tab" data-admin-tab="bookings" aria-selected="false">Lịch riêng <span id="bookingBadge" class="pill paid" hidden></span></button>
           <button type="button" role="tab" data-admin-tab="archive" aria-selected="false">Đã xem</button>
           <button type="button" role="tab" data-admin-tab="stats" aria-selected="false">Thống kê</button>
@@ -169,6 +184,9 @@
         </div>
       </section>
       <div class="admin-pane" data-admin-pane="live">
+      <section class="card" id="adminPleaCard" hidden><h2>🙏 Yêu cầu năn nỉ hữu duyên</h2>
+        <p class="muted">Khách đã hữu duyên 1 lần và xin thêm. Chấp nhận là cho khách đó hữu duyên lại đúng 1 lần nữa.</p>
+        <div id="adminPleas"></div></section>
       <section class="card" id="adminQueueCard"><h2>Hàng chờ đang live</h2><p class="muted">Mất phí đã xác nhận bill lên trước hàng hữu duyên. Bill chờ xác nhận được làm nổi bật.</p>
         <div class="row admin-search">
           <label>Tìm khách<input id="adminSearch" placeholder="Tên hoặc TikTok"></label>
@@ -300,7 +318,7 @@
   <div id="toast" class="toast" role="status"><span id="toastText"></span><button id="toastAction" class="btn btn-small" type="button" hidden></button></div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=20261221a"></script>
-<script src="app.js?v=20261221a"></script>
+<script src="config.js?v=20261223c"></script>
+<script src="app.js?v=20261223c"></script>
 </body>
 </html>

@@ -812,3 +812,556 @@ end $$;
 grant execute on function public.get_my_details(uuid) to anon, authenticated;
 grant execute on function public.edit_my_entry(uuid,text,text,text,text,text,text,text,text,text,text) to anon, authenticated;
 grant execute on function public.edit_my_booking(uuid,text,text,text,text,text,text,text,text,text,text,text) to anon, authenticated;
+
+-- ============================================================
+-- Hữu duyên CHỈ 1 LẦN + năn nỉ reader (23/12/2026, chạy lại an toàn,
+-- BẮT BUỘC chạy lại toàn bộ file để khóa phía server có hiệu lực)
+-- Dấu vết khớp lượt hữu duyên ĐÃ XEM XONG (done) trước đó theo bất kỳ:
+-- visitor_id (trình duyệt), device_fp (hash dấu vết thiết bị, chỉ lưu
+-- hash), tên TikTok chuẩn hóa (bỏ @, chữ thường), hoặc họ tên chuẩn hóa
+-- + ngày sinh. Đổi trình duyệt/máy mà giữ TikTok hoặc tên+ngày sinh
+-- vẫn bị chặn; đổi cả TikTok + tên + ngày sinh + thiết bị thì không
+-- hệ thống nào nhận ra được (giới hạn thật, xem README).
+-- ============================================================
+alter table public.queue_entries add column if not exists device_fp text;
+alter table public.bookings add column if not exists device_fp text;
+create index if not exists queue_free_done_visitor_idx
+  on public.queue_entries (visitor_id) where type='free' and status='done';
+create index if not exists queue_free_done_fp_idx
+  on public.queue_entries (device_fp) where type='free' and status='done';
+
+create or replace function public.norm_tiktok(p text)
+returns text language sql immutable as $$
+  select regexp_replace(lower(trim(coalesce(p,''))), '^@|\s', '', 'g');
+$$;
+create or replace function public.norm_name_dob(p_name text, p_dob text)
+returns text language sql immutable as $$
+  select case when length(regexp_replace(coalesce(p_dob,''), '\D', '', 'g')) >= 4
+    and trim(coalesce(p_name,'')) <> ''
+  then regexp_replace(
+         translate(lower(trim(p_name)),
+           'àáâãèéêìíòóôõùúýăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ',
+           'aaaaeeeiioooouuyadouaaaaaaaaaaaaeeeeeeeeiioooooooooooouuuuuuuyyyy'),
+         '[^a-z0-9]+', ' ', 'g')
+       || '|' || regexp_replace(p_dob, '\D', '', 'g')
+  else '' end;
+$$;
+
+-- Lượt cho phép hữu duyên lại (admin bấm "Cho hữu duyên lại" hoặc chấp
+-- nhận năn nỉ): mỗi dòng chỉ dùng được đúng 1 lần rồi bị tiêu thụ.
+create table if not exists public.free_allowances (
+  id uuid primary key default gen_random_uuid(),
+  visitor_id text, device_fp text, tiktok_norm text default '',
+  name_dob_key text default '', display_name text default '',
+  created_at timestamptz default now(), consumed_at timestamptz
+);
+alter table public.free_allowances enable row level security;
+drop policy if exists free_allow_admin on public.free_allowances;
+create policy free_allow_admin on public.free_allowances for all
+  using (public.is_admin()) with check (public.is_admin());
+
+-- Yêu cầu năn nỉ reader của khách bị chặn hữu duyên lần 2.
+create table if not exists public.free_plea_requests (
+  id uuid primary key default gen_random_uuid(),
+  plea_token uuid not null unique,
+  visitor_id text not null, device_fp text,
+  display_name text not null check (char_length(display_name) between 1 and 80),
+  tiktok_name text not null check (char_length(tiktok_name) between 1 and 80),
+  dob text default '' check (char_length(coalesce(dob,'')) <= 40),
+  message text not null check (char_length(message) between 3 and 300),
+  status text not null default 'pending'
+    check (status in ('pending','accepted','rejected')),
+  created_at timestamptz default now(), decided_at timestamptz
+);
+alter table public.free_plea_requests enable row level security;
+drop policy if exists plea_admin on public.free_plea_requests;
+create policy plea_admin on public.free_plea_requests for all
+  using (public.is_admin()) with check (public.is_admin());
+-- Khách KHÔNG insert/select trực tiếp bảng này; chỉ qua RPC bên dưới
+-- (submit kiểm tra thật sự bị chặn + chống spam 1 pending/danh tính,
+-- status chỉ xem bằng token bí mật của chính mình).
+
+create or replace function public.free_identity_blocked(
+  p_visitor text, p_fp text, p_tiktok text, p_name text, p_dob text)
+returns text language sql stable security definer set search_path = public as $$
+  select case
+    when exists (select 1 from public.queue_entries q
+      where q.type='free' and q.status='done' and (
+        (coalesce(p_visitor,'') <> '' and q.visitor_id = p_visitor)
+        or (coalesce(p_fp,'') <> '' and q.device_fp = p_fp)
+        or (public.norm_tiktok(p_tiktok) <> ''
+            and public.norm_tiktok(q.tiktok_name) = public.norm_tiktok(p_tiktok))
+        or (public.norm_name_dob(p_name,p_dob) <> ''
+            and public.norm_name_dob(q.display_name,q.dob)
+              = public.norm_name_dob(p_name,p_dob))))
+      then 'done'
+    when exists (select 1 from public.queue_entries q
+      where q.type='free' and q.status in ('waiting','serving') and (
+        (coalesce(p_visitor,'') <> '' and q.visitor_id = p_visitor)
+        or (coalesce(p_fp,'') <> '' and q.device_fp = p_fp)
+        or (public.norm_tiktok(p_tiktok) <> ''
+            and public.norm_tiktok(q.tiktok_name) = public.norm_tiktok(p_tiktok))
+        or (public.norm_name_dob(p_name,p_dob) <> ''
+            and public.norm_name_dob(q.display_name,q.dob)
+              = public.norm_name_dob(p_name,p_dob))))
+      then 'active'
+    else '' end;
+$$;
+
+create or replace function public.enforce_free_once()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare v_block text; v_allow uuid;
+begin
+  if new.type <> 'free' or public.is_admin() then return new; end if;
+  -- Khóa theo từng dấu vết để 2 tab/trình duyệt gửi cùng lúc không lách được
+  perform pg_advisory_xact_lock(hashtext('free:' || coalesce(new.visitor_id,'')));
+  perform pg_advisory_xact_lock(hashtext('free:' || coalesce(new.device_fp,'')));
+  perform pg_advisory_xact_lock(hashtext('free:' || public.norm_tiktok(new.tiktok_name)));
+  perform pg_advisory_xact_lock(hashtext('free:' || public.norm_name_dob(new.display_name,new.dob)));
+  select id into v_allow from public.free_allowances a
+   where a.consumed_at is null and (
+     (coalesce(new.visitor_id,'') <> '' and a.visitor_id = new.visitor_id)
+     or (coalesce(new.device_fp,'') <> '' and a.device_fp = new.device_fp)
+     or (public.norm_tiktok(new.tiktok_name) <> '' and a.tiktok_norm = public.norm_tiktok(new.tiktok_name))
+     or (public.norm_name_dob(new.display_name,new.dob) <> ''
+         and a.name_dob_key = public.norm_name_dob(new.display_name,new.dob)))
+   order by created_at limit 1 for update;
+  if v_allow is not null then
+    update public.free_allowances set consumed_at = now() where id = v_allow;
+    return new;
+  end if;
+  v_block := public.free_identity_blocked(new.visitor_id, new.device_fp,
+    new.tiktok_name, new.display_name, new.dob);
+  if v_block = 'done' then
+    raise exception 'free_once_used'
+      using hint = 'bạn đã được hữu duyên rồi hãy năn nỉ reader hoặc chuyển sang xem mất phí nhé';
+  elsif v_block = 'active' then
+    raise exception 'free_already_active';
+  end if;
+  return new;
+end $$;
+drop trigger if exists trg_enforce_free_once on public.queue_entries;
+create trigger trg_enforce_free_once before insert on public.queue_entries
+  for each row execute function public.enforce_free_once();
+
+-- Bắt buộc có dấu vết thiết bị khi xếp hàng (trang mới luôn gửi hash;
+-- trang cũ còn cache không gửi sẽ bị từ chối thay vì lách khóa).
+drop policy if exists queue_insert on public.queue_entries;
+create policy queue_insert on public.queue_entries for insert
+  with check (status = 'waiting' and confirmed_at is null
+    and coalesce(admin_note,'') = '' and coalesce(manual_order,0) = 0
+    and visitor_id is not null and char_length(visitor_id) between 8 and 64
+    and device_fp is not null and char_length(device_fp) between 16 and 128
+    and public.visitor_active_queue(visitor_id) < 1
+    and public.visitor_active_bookings(visitor_id) < 1
+    and ((type = 'free' and package_id is null and bill_path is null
+          and public.setting_open('free_open'))
+      or (type = 'paid' and package_id is not null
+          and public.setting_open('paid_open')
+          and public.package_available(package_id)
+          and bill_path like client_token::text || '/%')));
+
+-- Admin cho 1 khách hữu duyên lại 1 lần (từ thẻ hàng chờ/lịch sử).
+create or replace function public.admin_allow_free_again(p_entry_id uuid)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare r record;
+begin
+  if not public.is_admin() then raise exception 'not_admin'; end if;
+  select visitor_id, device_fp, display_name, tiktok_name, dob into r
+    from public.queue_entries where id = p_entry_id;
+  if not found then
+    select visitor_id, device_fp, display_name, tiktok_name, dob into r
+      from public.bookings where id = p_entry_id;
+  end if;
+  if not found then return false; end if;
+  insert into public.free_allowances
+    (visitor_id, device_fp, tiktok_norm, name_dob_key, display_name)
+  values (r.visitor_id, r.device_fp, public.norm_tiktok(r.tiktok_name),
+    public.norm_name_dob(r.display_name, r.dob), r.display_name);
+  return true;
+end $$;
+grant execute on function public.admin_allow_free_again(uuid) to authenticated;
+
+-- Khách gửi năn nỉ: chỉ khi thật sự đã hữu duyên xong (bị chặn),
+-- chống spam: 1 yêu cầu pending cho mỗi danh tính dấu vết.
+create or replace function public.submit_free_plea(
+  p_token uuid, p_visitor text, p_device_fp text, p_display_name text,
+  p_tiktok text, p_dob text, p_message text)
+returns text language plpgsql security definer set search_path = public as $$
+declare v_status text;
+begin
+  if char_length(coalesce(p_message,'')) not between 3 and 300
+     or char_length(coalesce(p_display_name,'')) not between 1 and 80
+     or char_length(coalesce(p_tiktok,'')) not between 1 and 80
+     or char_length(coalesce(p_visitor,'')) not between 8 and 64
+     or char_length(coalesce(p_device_fp,'')) not between 16 and 128 then
+    raise exception 'invalid_input';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('plea:' || p_visitor));
+  perform pg_advisory_xact_lock(hashtext('plea:' || coalesce(p_device_fp,'')));
+  perform pg_advisory_xact_lock(hashtext('plea:' || public.norm_tiktok(p_tiktok)));
+  select status into v_status from public.free_plea_requests
+   where plea_token = p_token;
+  if found then return v_status; end if;
+  -- Đã được cho phép lại rồi thì báo accepted, không tạo yêu cầu thừa
+  if exists (select 1 from public.free_allowances a
+      where a.consumed_at is null and (
+        a.visitor_id = p_visitor or a.device_fp = p_device_fp
+        or a.tiktok_norm = public.norm_tiktok(p_tiktok)
+        or (public.norm_name_dob(p_display_name,p_dob) <> ''
+            and a.name_dob_key = public.norm_name_dob(p_display_name,p_dob)))) then
+    return 'accepted';
+  end if;
+  if public.free_identity_blocked(p_visitor,p_device_fp,p_tiktok,p_display_name,p_dob) <> 'done' then
+    raise exception 'free_not_blocked';
+  end if;
+  select status into v_status from public.free_plea_requests p
+   where p.status='pending' and (
+     p.visitor_id = p_visitor or p.device_fp = p_device_fp
+     or public.norm_tiktok(p.tiktok_name) = public.norm_tiktok(p_tiktok)
+     or (public.norm_name_dob(p_display_name,p_dob) <> ''
+         and public.norm_name_dob(p.display_name,p.dob)
+           = public.norm_name_dob(p_display_name,p_dob)))
+   order by created_at limit 1;
+  if found then return 'pending'; end if;
+  -- Bị từ chối thì 7 ngày sau mới năn nỉ lại được (chống spam năn nỉ)
+  if exists (select 1 from public.free_plea_requests p
+      where p.status='rejected'
+        and coalesce(p.decided_at,p.created_at) > now() - interval '7 days'
+        and (p.visitor_id = p_visitor or p.device_fp = p_device_fp
+          or public.norm_tiktok(p.tiktok_name) = public.norm_tiktok(p_tiktok)
+          or (public.norm_name_dob(p_display_name,p_dob) <> ''
+              and public.norm_name_dob(p.display_name,p.dob)
+                = public.norm_name_dob(p_display_name,p_dob)))) then
+    return 'rejected';
+  end if;
+  insert into public.free_plea_requests
+    (plea_token, visitor_id, device_fp, display_name, tiktok_name, dob, message)
+  values (p_token, p_visitor, p_device_fp, p_display_name, p_tiktok,
+    coalesce(p_dob,''), p_message);
+  return 'pending';
+end $$;
+grant execute on function public.submit_free_plea(uuid,text,text,text,text,text,text)
+  to anon, authenticated;
+
+create or replace function public.get_free_plea_status(p_token uuid)
+returns text language sql stable security definer set search_path = public as $$
+  select status from public.free_plea_requests where plea_token = p_token;
+$$;
+grant execute on function public.get_free_plea_status(uuid) to anon, authenticated;
+
+-- Admin duyệt năn nỉ: chấp nhận = cấp đúng 1 lượt hữu duyên lại
+-- cho danh tính dấu vết của yêu cầu; từ chối = vẫn bị chặn.
+create or replace function public.admin_decide_free_plea(p_id uuid, p_accept boolean)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare r record; n int;
+begin
+  if not public.is_admin() then raise exception 'not_admin'; end if;
+  update public.free_plea_requests
+     set status = case when p_accept then 'accepted' else 'rejected' end,
+         decided_at = now()
+   where id = p_id and status = 'pending'
+   returning visitor_id, device_fp, display_name, tiktok_name, dob into r;
+  get diagnostics n = row_count;
+  if n = 0 then return false; end if;
+  if p_accept then
+    insert into public.free_allowances
+      (visitor_id, device_fp, tiktok_norm, name_dob_key, display_name)
+    values (r.visitor_id, r.device_fp, public.norm_tiktok(r.tiktok_name),
+      public.norm_name_dob(r.display_name, r.dob), r.display_name);
+  end if;
+  return true;
+end $$;
+grant execute on function public.admin_decide_free_plea(uuid,boolean) to authenticated;
+
+do $$ begin
+  alter publication supabase_realtime add table public.free_plea_requests;
+exception when duplicate_object then null; end $$;
+
+-- ============================================================
+-- RÀ SOÁT DÙNG NHIỀU 23/12/2026 (chạy lại an toàn, BẮT BUỘC chạy
+-- lại toàn bộ file): vá lách chuẩn hóa + khóa view/RPC.
+-- ============================================================
+-- 1) Chuẩn hóa TikTok chặt hơn: bỏ mọi @ đầu, chỉ giữ chữ/số/./_
+create or replace function public.norm_tiktok(p text)
+returns text language sql immutable as $$
+  select regexp_replace(regexp_replace(lower(trim(coalesce(p,''))), '^@+', ''),
+                        '[^a-z0-9._]', '', 'g');
+$$;
+-- 2) Ngày sinh chuẩn hóa mọi định dạng: 12/03/1998 = 1998-03-12 =
+--    12.3.98; chỉ năm 1998 = 'y1998'. Trước đây so chuỗi số thô nên
+--    đổi định dạng ngày sinh là lách được khớp tên+ngày sinh.
+create or replace function public.norm_dob_key(p text)
+returns text language plpgsql immutable as $$
+declare nums text[]; a int; b int; c int; y int; m int; d int; yr text;
+begin
+  select array_agg(x[1]) into nums
+    from regexp_matches(coalesce(p,''), '\d+', 'g') as x;
+  if nums is not null and array_length(nums,1) >= 3 then
+    a := nums[1]::int; b := nums[2]::int; c := nums[3]::int;
+    if length(nums[1]) = 4 or a > 31 then y:=a; m:=b; d:=c;
+    else d:=a; m:=b; y:=case when c < 100 then (case when c > 30 then 1900+c else 2000+c end) else c end;
+    end if;
+    if y between 1900 and 2100 and m between 1 and 12 and d between 1 and 31 then
+      return y::text || '-' || lpad(m::text,2,'0') || '-' || lpad(d::text,2,'0');
+    end if;
+  end if;
+  select x into yr from unnest(coalesce(nums,'{}')) as x
+   where length(x)=4 and x::int between 1900 and 2100 limit 1;
+  if yr is not null then return 'y' || yr; end if;
+  return '';
+end $$;
+create or replace function public.norm_name_dob(p_name text, p_dob text)
+returns text language sql immutable as $$
+  select case when public.norm_dob_key(p_dob) <> ''
+    and trim(coalesce(p_name,'')) <> ''
+  then btrim(regexp_replace(
+         translate(lower(trim(p_name)),
+           'àáâãèéêìíòóôõùúýăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ',
+           'aaaaeeeiioooouuyadouaaaaaaaaaaaaeeeeeeeeiioooooooooooouuuuuuuyyyy'),
+         '[^a-z0-9]+', ' ', 'g'))
+       || '|' || public.norm_dob_key(p_dob)
+  else '' end;
+$$;
+-- 3) View công khai chỉ đọc: thu hồi quyền ghi (view đơn giản có thể
+--    ghi xuyên xuống bảng gốc nếu được cấp quyền ghi).
+revoke insert, update, delete, truncate, references, trigger
+  on public.public_queue, public.public_booking_slots,
+     public.public_blocked_slots from anon, authenticated, public;
+grant select on public.public_queue, public.public_booking_slots,
+  public.public_blocked_slots to anon, authenticated;
+-- 4) Hàm kiểm tra dấu vết không cho khách gọi trực tiếp để dò danh tính.
+revoke execute on function
+  public.free_identity_blocked(text,text,text,text,text)
+  from public, anon, authenticated;
+-- 5) Cho hữu duyên lại: bấm đúp / 2 máy cùng bấm không cấp thừa lượt.
+create or replace function public.admin_allow_free_again(p_entry_id uuid)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare r record;
+begin
+  if not public.is_admin() then raise exception 'not_admin'; end if;
+  select visitor_id, device_fp, display_name, tiktok_name, dob into r
+    from public.queue_entries where id = p_entry_id;
+  if not found then
+    select visitor_id, device_fp, display_name, tiktok_name, dob into r
+      from public.bookings where id = p_entry_id;
+  end if;
+  if not found then return false; end if;
+  perform pg_advisory_xact_lock(hashtext('allow:' || coalesce(r.visitor_id,'')));
+  perform pg_advisory_xact_lock(hashtext('allow:' || coalesce(r.device_fp,'')));
+  perform pg_advisory_xact_lock(hashtext('allow:' || public.norm_tiktok(r.tiktok_name)));
+  if exists (select 1 from public.free_allowances a
+      where a.consumed_at is null and (
+        (coalesce(r.visitor_id,'') <> '' and a.visitor_id = r.visitor_id)
+        or (coalesce(r.device_fp,'') <> '' and a.device_fp = r.device_fp)
+        or (public.norm_tiktok(r.tiktok_name) <> ''
+            and a.tiktok_norm = public.norm_tiktok(r.tiktok_name))
+        or (public.norm_name_dob(r.display_name,r.dob) <> ''
+            and a.name_dob_key = public.norm_name_dob(r.display_name,r.dob)))) then
+    return true; -- đã có lượt cho phép chưa dùng, không cấp thêm
+  end if;
+  insert into public.free_allowances
+    (visitor_id, device_fp, tiktok_norm, name_dob_key, display_name)
+  values (r.visitor_id, r.device_fp, public.norm_tiktok(r.tiktok_name),
+    public.norm_name_dob(r.display_name, r.dob), r.display_name);
+  return true;
+end $$;
+grant execute on function public.admin_allow_free_again(uuid) to authenticated;
+-- 6) Năn nỉ: token cũ bị từ chối quá 7 ngày thì năn nỉ lại được;
+--    đang pending gửi lại thì cập nhật lời năn nỉ mới nhất;
+--    tiktok rỗng không khớp nhầm allowance trống.
+create or replace function public.submit_free_plea(
+  p_token uuid, p_visitor text, p_device_fp text, p_display_name text,
+  p_tiktok text, p_dob text, p_message text)
+returns text language plpgsql security definer set search_path = public as $$
+declare v_status text; v_decided timestamptz;
+begin
+  if char_length(coalesce(p_message,'')) not between 3 and 300
+     or char_length(coalesce(p_display_name,'')) not between 1 and 80
+     or char_length(coalesce(p_tiktok,'')) not between 1 and 80
+     or public.norm_tiktok(p_tiktok) = ''
+     or char_length(coalesce(p_visitor,'')) not between 8 and 64
+     or char_length(coalesce(p_device_fp,'')) not between 16 and 128 then
+    raise exception 'invalid_input';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('plea:' || p_visitor));
+  perform pg_advisory_xact_lock(hashtext('plea:' || coalesce(p_device_fp,'')));
+  perform pg_advisory_xact_lock(hashtext('plea:' || public.norm_tiktok(p_tiktok)));
+  select status, decided_at into v_status, v_decided
+    from public.free_plea_requests where plea_token = p_token;
+  if found then
+    if v_status = 'pending' then
+      update public.free_plea_requests
+         set message = p_message, display_name = p_display_name,
+             tiktok_name = p_tiktok, dob = coalesce(p_dob,'')
+       where plea_token = p_token;
+      return 'pending';
+    elsif v_status = 'accepted' then
+      return 'accepted';
+    elsif coalesce(v_decided, now()) > now() - interval '7 days' then
+      return 'rejected';
+    else
+      delete from public.free_plea_requests where plea_token = p_token;
+    end if;
+  end if;
+  if exists (select 1 from public.free_allowances a
+      where a.consumed_at is null and (
+        a.visitor_id = p_visitor or a.device_fp = p_device_fp
+        or (public.norm_tiktok(p_tiktok) <> ''
+            and a.tiktok_norm = public.norm_tiktok(p_tiktok))
+        or (public.norm_name_dob(p_display_name,p_dob) <> ''
+            and a.name_dob_key = public.norm_name_dob(p_display_name,p_dob)))) then
+    return 'accepted';
+  end if;
+  if public.free_identity_blocked(p_visitor,p_device_fp,p_tiktok,p_display_name,p_dob) <> 'done' then
+    raise exception 'free_not_blocked';
+  end if;
+  select status into v_status from public.free_plea_requests p
+   where p.status='pending' and (
+     p.visitor_id = p_visitor or p.device_fp = p_device_fp
+     or public.norm_tiktok(p.tiktok_name) = public.norm_tiktok(p_tiktok)
+     or (public.norm_name_dob(p_display_name,p_dob) <> ''
+         and public.norm_name_dob(p.display_name,p.dob)
+           = public.norm_name_dob(p_display_name,p_dob)))
+   order by created_at limit 1;
+  if found then return 'pending'; end if;
+  if exists (select 1 from public.free_plea_requests p
+      where p.status='rejected'
+        and coalesce(p.decided_at,p.created_at) > now() - interval '7 days'
+        and (p.visitor_id = p_visitor or p.device_fp = p_device_fp
+          or public.norm_tiktok(p.tiktok_name) = public.norm_tiktok(p_tiktok)
+          or (public.norm_name_dob(p_display_name,p_dob) <> ''
+              and public.norm_name_dob(p.display_name,p.dob)
+                = public.norm_name_dob(p_display_name,p_dob)))) then
+    return 'rejected';
+  end if;
+  insert into public.free_plea_requests
+    (plea_token, visitor_id, device_fp, display_name, tiktok_name, dob, message)
+  values (p_token, p_visitor, p_device_fp, p_display_name, p_tiktok,
+    coalesce(p_dob,''), p_message);
+  return 'pending';
+end $$;
+grant execute on function public.submit_free_plea(uuid,text,text,text,text,text,text)
+  to anon, authenticated;
+
+-- Vá tiếp từ audit SQL: sửa danh tính khi edit, thứ tự tiêu thụ
+-- lượt cho phép, trạng thái confirmed, khóa plea, booking fingerprint.
+create or replace function public.free_identity_blocked(
+  p_visitor text, p_fp text, p_tiktok text, p_name text, p_dob text)
+returns text language sql stable security definer set search_path = public as $$
+  select case
+    when exists (select 1 from public.queue_entries q
+      where q.type='free' and q.status='done' and (
+        (coalesce(p_visitor,'') <> '' and q.visitor_id = p_visitor)
+        or (coalesce(p_fp,'') <> '' and q.device_fp = p_fp)
+        or (public.norm_tiktok(p_tiktok) <> ''
+            and public.norm_tiktok(q.tiktok_name) = public.norm_tiktok(p_tiktok))
+        or (public.norm_name_dob(p_name,p_dob) <> ''
+            and public.norm_name_dob(q.display_name,q.dob)
+              = public.norm_name_dob(p_name,p_dob))))
+      then 'done'
+    when exists (select 1 from public.queue_entries q
+      where q.type='free' and q.status in ('waiting','confirmed','serving') and (
+        (coalesce(p_visitor,'') <> '' and q.visitor_id = p_visitor)
+        or (coalesce(p_fp,'') <> '' and q.device_fp = p_fp)
+        or (public.norm_tiktok(p_tiktok) <> ''
+            and public.norm_tiktok(q.tiktok_name) = public.norm_tiktok(p_tiktok))
+        or (public.norm_name_dob(p_name,p_dob) <> ''
+            and public.norm_name_dob(q.display_name,q.dob)
+              = public.norm_name_dob(p_name,p_dob))))
+      then 'active'
+    else '' end;
+$$;
+revoke execute on function public.free_identity_blocked(text,text,text,text,text)
+  from public, anon, authenticated;
+revoke execute on function public.admin_allow_free_again(uuid),
+  public.admin_decide_free_plea(uuid,boolean) from public, anon;
+grant execute on function public.admin_allow_free_again(uuid),
+  public.admin_decide_free_plea(uuid,boolean) to authenticated;
+
+-- Thứ tự đúng: đang có lượt active -> chặn (không tiêu thụ allowance);
+-- đã done -> bắt buộc có allowance mới qua và tiêu thụ đúng 1;
+-- chưa từng hữu duyên -> qua, KHÔNG tiêu thụ allowance dành cho sau này.
+create or replace function public.enforce_free_once()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare v_block text; v_allow uuid;
+begin
+  if new.type <> 'free' or public.is_admin() then return new; end if;
+  perform pg_advisory_xact_lock(hashtextextended('free:v:' || coalesce(new.visitor_id,''),0));
+  perform pg_advisory_xact_lock(hashtextextended('free:f:' || coalesce(new.device_fp,''),0));
+  perform pg_advisory_xact_lock(hashtextextended('free:t:' || public.norm_tiktok(new.tiktok_name),0));
+  perform pg_advisory_xact_lock(hashtextextended('free:n:' || public.norm_name_dob(new.display_name,new.dob),0));
+  v_block := public.free_identity_blocked(new.visitor_id, new.device_fp,
+    new.tiktok_name, new.display_name, new.dob);
+  if v_block = 'active' then
+    raise exception 'free_already_active';
+  elsif v_block = 'done' then
+    select id into v_allow from public.free_allowances a
+     where a.consumed_at is null and (
+       (coalesce(new.visitor_id,'') <> '' and a.visitor_id = new.visitor_id)
+       or (coalesce(new.device_fp,'') <> '' and a.device_fp = new.device_fp)
+       or (public.norm_tiktok(new.tiktok_name) <> '' and a.tiktok_norm = public.norm_tiktok(new.tiktok_name))
+       or (public.norm_name_dob(new.display_name,new.dob) <> ''
+           and a.name_dob_key = public.norm_name_dob(new.display_name,new.dob)))
+     order by created_at limit 1 for update;
+    if v_allow is null then
+      raise exception 'free_once_used'
+        using hint = 'bạn đã được hữu duyên rồi hãy năn nỉ reader hoặc chuyển sang xem mất phí nhé';
+    end if;
+    update public.free_allowances set consumed_at = now() where id = v_allow;
+  end if;
+  return new;
+end $$;
+
+-- Chặn lách qua sửa thông tin: khách sửa tên/TikTok/ngày sinh của lượt
+-- hữu duyên đang chờ thành danh tính đã hữu duyên xong thì bị chặn.
+create or replace function public.guard_free_identity_edit()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if public.is_admin() or new.type <> 'free' then return new; end if;
+  if new.visitor_id is distinct from old.visitor_id
+     or new.device_fp is distinct from old.device_fp then
+    raise exception 'free_identity_frozen';
+  end if;
+  if (new.display_name is distinct from old.display_name
+      or new.tiktok_name is distinct from old.tiktok_name
+      or new.dob is distinct from old.dob)
+     and old.status in ('waiting','confirmed') then
+    if exists (select 1 from public.queue_entries q
+        where q.id <> old.id and q.type='free' and q.status='done' and (
+          (coalesce(new.visitor_id,'') <> '' and q.visitor_id = new.visitor_id)
+          or (coalesce(new.device_fp,'') <> '' and q.device_fp = new.device_fp)
+          or (public.norm_tiktok(new.tiktok_name) <> ''
+              and public.norm_tiktok(q.tiktok_name) = public.norm_tiktok(new.tiktok_name))
+          or (public.norm_name_dob(new.display_name,new.dob) <> ''
+              and public.norm_name_dob(q.display_name,q.dob)
+                = public.norm_name_dob(new.display_name,new.dob))))
+       and not exists (select 1 from public.free_allowances a
+        where a.consumed_at is null and (
+          a.visitor_id = new.visitor_id or a.device_fp = new.device_fp
+          or (public.norm_tiktok(new.tiktok_name) <> ''
+              and a.tiktok_norm = public.norm_tiktok(new.tiktok_name))
+          or (public.norm_name_dob(new.display_name,new.dob) <> ''
+              and a.name_dob_key = public.norm_name_dob(new.display_name,new.dob)))) then
+      raise exception 'free_once_used'
+        using hint = 'bạn đã được hữu duyên rồi hãy năn nỉ reader hoặc chuyển sang xem mất phí nhé';
+    end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists trg_guard_free_identity_edit on public.queue_entries;
+create trigger trg_guard_free_identity_edit before update on public.queue_entries
+  for each row execute function public.guard_free_identity_edit();
+
+-- Đặt lịch riêng cũng bắt buộc dấu vết thiết bị như hàng chờ.
+drop policy if exists booking_insert on public.bookings;
+create policy booking_insert on public.bookings for insert
+  with check (status = 'pending' and package_id is not null
+    and coalesce(admin_note,'') = ''
+    and visitor_id is not null and char_length(visitor_id) between 8 and 64
+    and device_fp is not null and char_length(device_fp) between 16 and 128
+    and public.visitor_active_bookings(visitor_id) < 1
+    and public.visitor_active_queue(visitor_id) < 1
+    and public.package_available(package_id)
+    and public.booking_slot_ok(date, window_label, start_time, duration)
+    and bill_path like client_token::text || '/%');

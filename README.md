@@ -20,6 +20,80 @@ Mở `index.html` bằng trình duyệt. Khi `config.js` còn trống, web chạ
 Demo chỉ để xem giao diện — khách ở máy khác không thấy hàng chờ của nhau.
 Muốn dùng thật trên live thì làm 4 bước sau.
 
+## Bản rà soát dùng nhiều (23/12/2026, mới nhất)
+
+Rà soát sâu vai khách + quản trị khi live đông, đã sửa: polling không
+thấy khách sửa thông tin (chữ ký vẽ lại thiếu trường), giọng đọc bị
+đọc tiếp sau khi bấm dừng/đăng xuất trong lúc chờ nạp giọng, đoạn dài
+không dấu câu bị cắt tiếng, đăng xuất/hết phiên còn sót dữ liệu khách
+(năn nỉ, thống kê, preview câu chuyện) trong trang, bấm đúp
+chấp nhận/từ chối năn nỉ và cho hữu duyên lại cấp thừa lượt, đóng/mở
+hàng bấm đúp lật ngược, năn nỉ cướp cuộn trang và hỏi trạng thái vô
+hạn, đổi định dạng ngày sinh (12/03/1998 ↔ 1998-03-12) hoặc thêm @
+vào TikTok để lách khóa hữu duyên, view công khai có thể bị ghi xuyên
+xuống bảng gốc, hàm dò dấu vết gọi trực tiếp được, sửa thông tin lượt
+đang chờ thành danh tính đã hữu duyên để lách khóa, lượt cho phép bị
+tiêu thụ oan khi khách chưa từng hữu duyên hoặc đang có lượt chờ. Tải dữ liệu nặng
+(lịch sử/thống kê/lượt truy cập) giảm còn 30 giây/lần khi đang ở tab
+Live. **Cập nhật: up đè `index.html`, `styles.css`, `app.js`, `sw.js`,
+`README.md`, `supabase-setup.sql` rồi chạy lại toàn bộ
+`supabase-setup.sql` một lần** (an toàn, không mất dữ liệu/bảng giá),
+làm trước giờ live.
+
+## Hữu duyên chỉ 1 lần + năn nỉ reader (mới nhất, 23/12/2026)
+
+- **Mỗi người chỉ hữu duyên 1 lần.** Khách đã được xem hữu duyên xong
+  (lượt `done`) mà xếp hàng hữu duyên lần 2 sẽ bị chặn ngay ở
+  database (trigger phía Supabase, gọi API thẳng cũng không lách
+  được) và thấy đúng thông báo: “bạn đã được hữu duyên rồi hãy năn
+  nỉ reader hoặc chuyển sang xem mất phí nhé”, kèm ô viết lời năn nỉ,
+  nút **Gửi yêu cầu năn nỉ reader** và nút chuyển sang xem mất phí.
+  Lượt mất phí và đặt lịch riêng không bị ảnh hưởng.
+- **Dấu vết chống lách:** hệ thống khớp lượt hữu duyên đã xong theo
+  bất kỳ dấu vết nào — mã trình duyệt, hash dấu vết thiết bị
+  (canvas/WebGL/màn hình/múi giờ/ngôn ngữ, chỉ lưu bản hash, không
+  lưu thông tin gốc), tên TikTok chuẩn hóa (bỏ @), hoặc họ tên chuẩn
+  hóa + ngày sinh. Đổi trình duyệt/máy mà giữ TikTok hoặc tên +
+  ngày sinh vẫn bị chặn. Giới hạn thật: ai đổi cả thiết bị, TikTok,
+  họ tên và ngày sinh thì không hệ thống nào nhận ra được; dấu vết
+  thiết bị cũng có thể bị giả lập. Người nhà dùng chung máy/TikTok
+  có thể bị chặn nhầm — dùng nút cho phép lại bên dưới.
+- **Năn nỉ reader:** mỗi danh tính chỉ có 1 yêu cầu đang chờ (chống
+  spam phía server). Quản trị thấy yêu cầu ở tab Live kèm chuông và
+  huy hiệu số lượng. **Chấp nhận** = khách được hữu duyên lại đúng
+  1 lần nữa; **Từ chối** = vẫn bị chặn. Trang khách tự cập nhật
+  trạng thái chờ/được chấp nhận/bị từ chối.
+- **Cho hữu duyên lại:** nút trên từng thẻ hàng chờ và từng lượt
+  trong mục Đã xem, cấp đúng 1 lượt cho phép dùng 1 lần cho khách đó
+  (trường hợp chặn nhầm, dùng chung máy). Thẻ khách hiện huy hiệu
+  “Đã hữu duyên X lần”.
+- **Cập nhật:** up đè `index.html`, `styles.css`, `app.js`, `sw.js`,
+  `README.md`, `supabase-setup.sql` lên GitHub rồi **bắt buộc chạy
+  lại toàn bộ `supabase-setup.sql`** trong Supabase SQL Editor một
+  lần (chạy lại an toàn, không mất dữ liệu, không đổi bảng giá).
+  Không cần up `config.js`, logo, QR, `manifest.json`.
+
+## Bản sửa giọng đọc tiếng Việt (23/12/2026)
+
+- **Nguyên nhân giọng đọc sai:** Chrome thường trả danh sách giọng
+  trống ở lần gọi đầu và nạp giọng “Google Tiếng Việt” bất đồng bộ.
+  Bản cũ không chờ nên rơi về giọng mặc định của máy (thường là
+  tiếng Anh) đọc tiếng Việt.
+- **Đã sửa:** nút đọc chờ danh sách giọng nạp xong (tối đa 2 giây),
+  ưu tiên giọng Google tiếng Việt → giọng tiếng Việt bất kỳ →
+  giọng Google khác; luôn đặt ngôn ngữ `vi-VN` và gán giọng cụ thể.
+  Không còn đọc bằng giọng tiếng Anh trong im lặng: nếu máy chưa có
+  giọng tiếng Việt, trang hiện cảnh báo rõ kèm cách khắc phục.
+- **Quản trị:** thêm ô chọn **Giọng đọc** (mặc định “Tự động
+  (Google tiếng Việt)”, lựa chọn được lưu trên máy), nút **Nghe thử
+  giọng** và dòng cho biết giọng sẽ đọc. Nếu chưa có giọng tiếng
+  Việt: mở bằng Chrome khi có mạng (Chrome thường có sẵn “Google
+  Tiếng Việt”), hoặc cài trong Windows: Settings → Time & language
+  → Speech → Add voices → Tiếng Việt, rồi tải lại trang.
+- **Cập nhật:** up đè `index.html`, `styles.css`, `app.js`, `sw.js`,
+  `README.md` lên GitHub. **Không cần chạy lại SQL**, không cần up
+  `config.js`, logo, QR, `manifest.json`, `supabase-setup.sql`.
+
 ## Bản form theo vấn đề + đọc câu chuyện (mới nhất, 21/12/2026)
 
 - **Chọn vấn đề trước:** cả 3 form khách (hữu duyên, chi tiết trên

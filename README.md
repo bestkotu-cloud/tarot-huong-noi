@@ -20,12 +20,50 @@ Mở `index.html` bằng trình duyệt. Khi `config.js` còn trống, web chạ
 Demo chỉ để xem giao diện — khách ở máy khác không thấy hàng chờ của nhau.
 Muốn dùng thật trên live thì làm 4 bước sau.
 
+## BẢN FINAL (23/12/2026) — dùng bản này
+
+- **Sửa lỗi chọn vấn đề bước 1:** bản cũ khóa (disable) mọi trường
+  của form trước khi đọc dữ liệu gửi đi, mà dữ liệu form không lấy
+  trường đang khóa, nên khách chọn vấn đề rồi vẫn bị báo "chưa chọn
+  vấn đề ở bước 1". Nay trang chụp toàn bộ dữ liệu (kể cả ảnh bill,
+  ô follow/thả tim) trước khi khóa form, đồng thời nhớ vấn đề đã
+  chọn qua mọi lần dựng lại form/tự cập nhật và đồng bộ cả 3 form
+  hữu duyên/mất phí/đặt lịch riêng + form sửa thông tin.
+- **Đã xóa hẳn chức năng giọng đọc** theo yêu cầu: không còn nút
+  đọc, ô chọn giọng, nghe thử hay mã đọc thành tiếng trong trang.
+- **Độ ổn định:** một truy vấn lỗi/mất mạng không kéo sập cả lượt
+  cập nhật (giữ dữ liệu cũ); polling tự giãn nhịp 5→30 giây khi
+  mạng lỗi và cập nhật ngay khi có mạng lại/quay lại tab; gửi form
+  khi mất mạng báo rõ ngay; dựng lại form giữ nội dung đang nhập,
+  vị trí con trỏ và vấn đề đã chọn; service worker ưu tiên bản mới
+  nhưng mạng chậm quá 4 giây thì dùng bản gần nhất, không treo
+  trang, và tự kiểm tra bản mới khi quay lại tab.
+- Giữ nguyên: hữu duyên chỉ 1 lần + năn nỉ reader, huy hiệu đã xem
+  tách loại, cảnh báo đỏ lượt hữu duyên trùng.
+- **Cập nhật:** up đè 6 file `index.html`, `styles.css`, `app.js`,
+  `sw.js`, `README.md`, `supabase-setup.sql`, rồi **chạy lại toàn bộ
+  `supabase-setup.sql`** một lần trước giờ live (an toàn, không mất
+  dữ liệu/bảng giá). Không cần up `config.js`, logo, QR,
+  `manifest.json`. Up xong tải lại trang bằng Ctrl+Shift+R một lần.
+
+## Huy hiệu "Đã xem X lần trước" và lượt hữu duyên trùng còn sót (23/12/2026)
+
+Huy hiệu **Đã xem X lần trước** đếm MỌI lượt đã xem xong khớp danh
+tính (hữu duyên + mất phí trên live + lịch riêng), nay ghi rõ tách
+loại, ví dụ "Đã xem 3 lần trước (mất phí 2 · lịch riêng 1)".
+Khóa hữu duyên 1 lần chỉ chặn khi lượt trước là **hữu duyên** đã
+xem xong — khách từng xem mất phí/lịch riêng vẫn hữu duyên được
+1 lần. Lượt hữu duyên đang chờ mà khách đã hữu duyên trước đó
+(vào trước khi up bản mới/chạy SQL, hoặc được cho phép lại) sẽ có
+cảnh báo đỏ trên thẻ quản trị; bấm **Bỏ qua / vắng mặt** nếu không
+phải bạn cho phép. Lưu ý: khóa chỉ có hiệu lực sau khi up đè file
+mới VÀ chạy lại toàn bộ `supabase-setup.sql`; lượt đã vào hàng chờ
+trước thời điểm đó không tự bị loại.
+
 ## Bản rà soát dùng nhiều (23/12/2026, mới nhất)
 
 Rà soát sâu vai khách + quản trị khi live đông, đã sửa: polling không
-thấy khách sửa thông tin (chữ ký vẽ lại thiếu trường), giọng đọc bị
-đọc tiếp sau khi bấm dừng/đăng xuất trong lúc chờ nạp giọng, đoạn dài
-không dấu câu bị cắt tiếng, đăng xuất/hết phiên còn sót dữ liệu khách
+thấy khách sửa thông tin (chữ ký vẽ lại thiếu trường), đăng xuất/hết phiên còn sót dữ liệu khách
 (năn nỉ, thống kê, preview câu chuyện) trong trang, bấm đúp
 chấp nhận/từ chối năn nỉ và cho hữu duyên lại cấp thừa lượt, đóng/mở
 hàng bấm đúp lật ngược, năn nỉ cướp cuộn trang và hỏi trạng thái vô
@@ -73,28 +111,7 @@ làm trước giờ live.
   lần (chạy lại an toàn, không mất dữ liệu, không đổi bảng giá).
   Không cần up `config.js`, logo, QR, `manifest.json`.
 
-## Bản sửa giọng đọc tiếng Việt (23/12/2026)
-
-- **Nguyên nhân giọng đọc sai:** Chrome thường trả danh sách giọng
-  trống ở lần gọi đầu và nạp giọng “Google Tiếng Việt” bất đồng bộ.
-  Bản cũ không chờ nên rơi về giọng mặc định của máy (thường là
-  tiếng Anh) đọc tiếng Việt.
-- **Đã sửa:** nút đọc chờ danh sách giọng nạp xong (tối đa 2 giây),
-  ưu tiên giọng Google tiếng Việt → giọng tiếng Việt bất kỳ →
-  giọng Google khác; luôn đặt ngôn ngữ `vi-VN` và gán giọng cụ thể.
-  Không còn đọc bằng giọng tiếng Anh trong im lặng: nếu máy chưa có
-  giọng tiếng Việt, trang hiện cảnh báo rõ kèm cách khắc phục.
-- **Quản trị:** thêm ô chọn **Giọng đọc** (mặc định “Tự động
-  (Google tiếng Việt)”, lựa chọn được lưu trên máy), nút **Nghe thử
-  giọng** và dòng cho biết giọng sẽ đọc. Nếu chưa có giọng tiếng
-  Việt: mở bằng Chrome khi có mạng (Chrome thường có sẵn “Google
-  Tiếng Việt”), hoặc cài trong Windows: Settings → Time & language
-  → Speech → Add voices → Tiếng Việt, rồi tải lại trang.
-- **Cập nhật:** up đè `index.html`, `styles.css`, `app.js`, `sw.js`,
-  `README.md` lên GitHub. **Không cần chạy lại SQL**, không cần up
-  `config.js`, logo, QR, `manifest.json`, `supabase-setup.sql`.
-
-## Bản form theo vấn đề + đọc câu chuyện (mới nhất, 21/12/2026)
+## Bản form theo vấn đề (21/12/2026)
 
 - **Chọn vấn đề trước:** cả 3 form khách (hữu duyên, chi tiết trên
   live, đặt lịch riêng) đều bắt đầu bằng ô **Bước 1 · Vấn đề cần
@@ -113,11 +130,6 @@ làm trước giờ live.
   Sửa thông tin lượt của khách cũng đổi trường theo vấn đề. Thẻ quản
   trị, lịch riêng, đã xem và CSV ghi nhãn đúng theo vấn đề; bổ trợ
   quản trị của công việc/học tập không hiện người ấy/độ hợp.
-- **Đọc câu chuyện (TTS):** mỗi thẻ khách/lịch riêng/đã xem có nút
-  **🔊 Đọc câu chuyện**; thanh câu chuyện đang hiển thị và hộp chọn
-  phần hiển thị cũng có nút đọc. Dùng giọng đọc sẵn của Chrome, ưu
-  tiên giọng Google tiếng Việt nếu máy có, có tạm dừng/đọc tiếp/dừng
-  và chọn tốc độ. Không gọi dịch vụ ngoài, dữ liệu không rời máy.
 - **Dữ liệu:** thêm cột `detail` (mô tả theo vấn đề) cho
   `queue_entries` + `bookings`; `relationship` giữ tình trạng theo
   vấn đề, `partner_*` chỉ dùng cho tình yêu. **Bắt buộc chạy lại

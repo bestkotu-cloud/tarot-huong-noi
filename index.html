@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#000000">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="styles.css?v=20261223c">
+<link rel="stylesheet" href="styles.css?v=20261223final">
 </head>
 <body>
 <canvas id="stars" aria-hidden="true"></canvas>
@@ -134,25 +134,9 @@
           <button id="logoutBtn" class="btn btn-ghost" type="button">Đăng xuất</button></div>
         <div id="storyStatusBar" class="story-status-bar" hidden>
           <p>Đang hiển thị câu chuyện cho mọi người xem<span id="storyStatusName"></span>.</p>
-          <div class="row tts-row">
-            <button id="readStoryBar" class="btn" type="button">🔊 Đọc câu chuyện đang hiển thị</button>
+          <div class="row">
             <button id="hideStory" class="btn btn-primary" type="button">Ẩn hiển thị câu chuyện</button>
           </div>
-        </div>
-        <div class="tts-settings" aria-label="Cài đặt giọng đọc câu chuyện">
-          <label class="tts-voice-label">Giọng đọc
-            <select id="ttsVoice"><option value="">Tự động (Google tiếng Việt)</option></select></label>
-          <button id="ttsTest" class="btn btn-small" type="button">🔊 Nghe thử giọng</button>
-          <span id="ttsVoiceInfo" class="muted">Đang tải danh sách giọng đọc…</span>
-        </div>
-        <div id="ttsBar" class="tts-bar" hidden>
-          <span id="ttsStatus">Đang đọc câu chuyện</span>
-          <button id="ttsPause" class="btn btn-small" type="button">⏸ Tạm dừng</button>
-          <button id="ttsStop" class="btn btn-small btn-danger" type="button">⏹ Dừng đọc</button>
-          <label class="tts-rate">Tốc độ
-            <select id="ttsRate"><option value="0.85">Chậm</option>
-            <option value="1" selected>Thường</option><option value="1.15">Nhanh</option>
-            <option value="1.3">Rất nhanh</option></select></label>
         </div>
         <p class="admin-back"><a href="#" class="backCustomer">← Xem giao diện khách</a></p>
         <nav class="admin-tabs" role="tablist" aria-label="Mục quản trị">
@@ -178,7 +162,6 @@
           <h3 id="storyPreviewName"></h3><p id="storyPreviewStatus" class="muted"></p>
           <p id="storyPreviewText" class="story-text"></p><p id="storyPreviewNote" class="story-note"></p></div>
         <div class="row">
-          <button id="storyRead" class="btn" type="button">🔊 Đọc phần đã chọn</button>
           <button id="storyConfirm" class="btn btn-primary" type="button">Hiển thị cho mọi người</button>
           <button id="storyCancel" class="btn btn-ghost" type="button">Hủy</button>
         </div>
@@ -318,7 +301,7 @@
   <div id="toast" class="toast" role="status"><span id="toastText"></span><button id="toastAction" class="btn btn-small" type="button" hidden></button></div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=20261223c"></script>
-<script src="app.js?v=20261223c"></script>
+<script src="config.js?v=20261223final"></script>
+<script src="app.js?v=20261223final"></script>
 </body>
 </html>

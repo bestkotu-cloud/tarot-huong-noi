@@ -125,9 +125,10 @@ function saveProfile(d){
 }
 function prefillForms(){
  let prof={};try{prof=JSON.parse(localStorage.getItem(PROFILE_KEY)||"{}");}catch(e){}
+ if(!chosenTopic&&TOPIC_FORM[prof.topic])chosenTopic=prof.topic;
  document.querySelectorAll("#freeForm,#paidForm,#privateForm").forEach(form=>{
   const topicEl=form.elements.namedItem("topic");
-  if(topicEl&&prof.topic&&!topicEl.value)topicEl.value=prof.topic;
+  if(topicEl&&!topicEl.value&&(chosenTopic||prof.topic))topicEl.value=chosenTopic||prof.topic;
   if(topicEl&&topicEl.value)applyTopicFields(form,prof);});
  document.querySelectorAll(".form input,.form textarea,.form select").forEach(el=>{
   if(prof[el.name]&&!el.value&&el.dataset.touched!=="1")el.value=prof[el.name];});
@@ -283,7 +284,7 @@ function historyIndex(){
  const byVisitor=new Map(),byTik=new Map(),byPhone=new Map(),byFp=new Map(),byNameDob=new Map();
  const add=(m,k,r)=>{if(!k)return;if(!m.has(k))m.set(k,[]);m.get(k).push(r);};
  for(const r of doneHistoryRows()){
-  add(byVisitor,r.visitor_id,r);add(byTik,normTik(r.tiktok_name),r);
+  add(byVisitor,r.visitor_id,r);add(byTik,normTikKey(r.tiktok_name),r);
   const ph=normPhone(r.contact);if(ph.length>=9)add(byPhone,ph,r);
   add(byFp,r.device_fp,r);add(byNameDob,nameDobKey(r.display_name,r.dob),r);}
  _histCache={key,byVisitor,byTik,byPhone,byFp,byNameDob};return _histCache;
@@ -293,20 +294,37 @@ function historyCountFor(entry){
  const idx=historyIndex(),seen=new Map();
  const collect=list=>{(list||[]).forEach(r=>{if(r.id!==entry.id)seen.set(r.kind+":"+r.id,r);});};
  if(entry.visitor_id)collect(idx.byVisitor.get(entry.visitor_id));
- const tik=normTik(entry.tiktok_name);if(tik)collect(idx.byTik.get(tik));
+ const tik=normTikKey(entry.tiktok_name);if(tik)collect(idx.byTik.get(tik));
  const phone=normPhone(entry.contact);if(phone.length>=9)collect(idx.byPhone.get(phone));
  if(entry.device_fp)collect(idx.byFp.get(entry.device_fp));
  const nd=nameDobKey(entry.display_name,entry.dob);if(nd)collect(idx.byNameDob.get(nd));
  const hits=[...seen.values()];
  const last=hits.map(r=>r.when).filter(Boolean).sort().pop()||null;
- return {count:hits.length,last,freeCount:hits.filter(r=>r.type==="free").length};
+ return {count:hits.length,last,freeCount:hits.filter(r=>r.type==="free").length,paidCount:hits.filter(r=>r.type==="paid").length,privateCount:hits.filter(r=>r.type==="private").length};
 }
 function historyBadge(entry){
  const h=historyCountFor(entry);
- const freePill=h.freeCount?` <span class="pill free-once-pill">Đã hữu duyên ${h.freeCount} lần</span>`:"";
+ const freePill=h.freeCount?` <span class="pill free-once-pill">⚠ Đã hữu duyên ${h.freeCount} lần</span>`:"";
  if(!h.count)return freePill;
  const when=h.last?` · gần nhất ${vnDateKey(h.last).split("-").reverse().join("/")}`:"";
- return freePill+` <span class="pill history-pill">Đã xem ${h.count} lần trước${esc(when)}</span>`;
+ const parts=[];
+ if(h.freeCount)parts.push(`hữu duyên ${h.freeCount}`);
+ if(h.paidCount)parts.push(`mất phí ${h.paidCount}`);
+ if(h.privateCount)parts.push(`lịch riêng ${h.privateCount}`);
+ const breakdown=parts.length?` (${parts.join(" · ")})`:"";
+ return freePill+` <span class="pill history-pill">Đã xem ${h.count} lần trước${esc(breakdown)}${esc(when)}</span>`;
+}
+/* Lượt hữu duyên đang chờ mà khách đã hữu duyên xong trước đó:
+   chỉ xảy ra với lượt vào TRƯỚC khi khóa 1 lần có hiệu lực (chưa up
+   bản mới/chưa chạy SQL lúc khách đăng ký) hoặc được reader cho phép
+   lại/năn nỉ được chấp nhận. Cảnh báo đỏ để reader quyết định bỏ qua. */
+function freeOnceWarningHtml(e){
+ if(!e||e.type!=="free"||!["waiting","confirmed","serving"].includes(e.status))return "";
+ const h=historyCountFor(e);
+ if(!h.freeCount)return "";
+ return `<p class="free-once-warning">⚠ Khách này đã hữu duyên ${h.freeCount} lần trước. `
+  +`Lượt này vào trước khi khóa hữu duyên 1 lần có hiệu lực, hoặc đã được cho phép lại. `
+  +`Nếu không phải bạn cho phép, bấm “Bỏ qua / vắng mặt” để loại lượt này.</p>`;
 }
 /* ---------- Thống kê truy cập trang (không lưu IP/trình duyệt) ---------- */
 async function recordPageView(){
@@ -350,7 +368,7 @@ function trafficChartData(days){
   const n=Math.min(W<640?60:110,Math.floor(W*H/16000));
   pts=Array.from({length:n},()=>({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.4+.4,
    vx:(Math.random()-.5)*.12,vy:(Math.random()-.5)*.12,ph:Math.random()*6.28}));}
- resize();addEventListener("resize",resize);
+ resize();let _rzT=null;addEventListener("resize",()=>{clearTimeout(_rzT);_rzT=setTimeout(resize,150);});
  const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
  (function frame(t){
   x.clearRect(0,0,W,H);
@@ -372,6 +390,7 @@ const DOB_PH="VD: 12/03/1998, hoặc chỉ năm 1998, không nhớ thì ghi khô
    không còn hiện "người ấy/độc thân" gây khó hiểu cho khách.
    Lưu trữ: relationship = tình trạng theo vấn đề, detail = mô tả
    công việc/ngành học/vấn đề (cột mới), partner_* chỉ dùng tình yêu. */
+let chosenTopic=""; // vấn đề khách đã chọn, giữ qua mọi lần dựng lại form/polling
 const TOPIC_FORM={
  love:{statusLabel:"Tình trạng mối quan hệ",statuses:["Độc thân","Mập mờ","Đang có người yêu","Đã kết hôn","Đang ly thân","Đã chia tay","Khác"],
   noteLabel:"Ghi chú thêm",notePh:"VD: quen nhau 2 năm, đang yêu xa, mới cãi nhau tuần trước…",
@@ -459,6 +478,7 @@ document.addEventListener("change",e=>{
  const el=e.target;
  if(!el||!el.name)return;
  if(el.name==="topic"&&el.closest("form")){
+  if(TOPIC_FORM[el.value])chosenTopic=el.value;
   applyTopicFields(el.closest("form"));
   // Chọn vấn đề ở một tab thì hai form còn lại theo cùng vấn đề,
   // khách chuyển tab không phải chọn lại và không thấy trường lạc đề.
@@ -513,19 +533,23 @@ function renderTurnstile(){
   sc.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
   sc.async=true;sc.onload=draw;document.head.appendChild(sc);}
 }
-function checkAntiSpam(form){
- const hp=form.querySelector('input[name=website_hp]');
- if(hp&&hp.value)throw new Error("Bạn gửi lại giúp mình nhé.");
+function checkAntiSpam(form,snap){
+ const hpVal=snap?snap.honeypot:(form.querySelector('input[name=website_hp]')||{}).value;
+ if(hpVal)throw new Error("Bạn gửi lại giúp mình nhé.");
  const last=Number(localStorage.getItem("tarot-last-submit")||0);
  if(Date.now()-last<10000)throw new Error("Bạn vừa gửi xong, chờ vài giây rồi gửi tiếp nhé.");
  if(CFG.TURNSTILE_SITE_KEY){
-  const tok=form.querySelector('input[name="cf-turnstile-response"]');
-  if(!tok||!tok.value)throw new Error("Bạn hoàn thành bước xác minh chống spam giúp mình nhé.");}
+  const tokVal=snap?snap.turnstileToken:(form.querySelector('input[name="cf-turnstile-response"]')||{}).value;
+  if(!tokVal)throw new Error("Bạn hoàn thành bước xác minh chống spam giúp mình nhé.");}
 }
 function markSubmitted(){try{localStorage.setItem("tarot-last-submit",String(Date.now()));}catch(e){}}
 function buildForms(){
  // Giữ lại nội dung khách đang nhập dở khi form được dựng lại (vd quản trị sửa giá).
  const saved={},savedChecked={};
+ const activeEl=document.activeElement;
+ const activeKey=activeEl&&activeEl.name&&activeEl.closest&&activeEl.closest("form")
+  ?activeEl.closest("form").id+":"+activeEl.name:"";
+ const activeSel=activeEl&&typeof activeEl.selectionStart==="number"?activeEl.selectionStart:null;
  document.querySelectorAll("#freeForm [name],#paidForm [name],#privateForm [name]").forEach(el=>{
   if(el.type==="checkbox")savedChecked[el.closest("form").id+":"+el.name]=el.checked;
   else if(el.type!=="file"&&el.value)saved[el.closest("form").id+":"+el.name]=el.value;});
@@ -554,23 +578,49 @@ function buildForms(){
   const preset={};Object.entries(saved).forEach(([k,v])=>{
    if(k.startsWith(fid+":"))preset[k.slice(fid.length+1)]=v;});
   const topicEl=form.elements.namedItem("topic");
-  if(topicEl&&preset.topic)topicEl.value=preset.topic;
+  if(topicEl&&(preset.topic||chosenTopic))topicEl.value=preset.topic||chosenTopic;
   if(topicEl&&topicEl.value)applyTopicFields(form,preset);});
  document.querySelectorAll("#freeForm [name],#paidForm [name],#privateForm [name]").forEach(el=>{
   const k=el.closest("form").id+":"+el.name;
   if(el.type==="checkbox"){if(savedChecked[k])el.checked=true;return;}
   const v=saved[k];if(v)el.value=v;});
  prefillForms();
+ if(activeKey){const [fid,nm]=activeKey.split(":");
+  const f=document.getElementById(fid),el=f&&f.elements.namedItem(nm);
+  if(el&&el.type!=="file"){try{el.focus({preventScroll:true});
+   if(activeSel!==null&&el.setSelectionRange)el.setSelectionRange(activeSel,activeSel);}catch(e){}}}
  renderSlots();renderTurnstile();
 }
-function formData(form){const o={};new FormData(form).forEach((v,k)=>{if(!["bill","website_hp","cf-turnstile-response"].includes(k))o[k]=String(v).trim();});return normalizePerson(o);}
+function formData(form){const o={};new FormData(form).forEach((v,k)=>{if(!["bill","website_hp","cf-turnstile-response"].includes(k))o[k]=String(v).trim();});
+ // FormData bỏ qua trường đang disabled; đọc thẳng ô chọn vấn đề để
+ // không bao giờ báo "chưa chọn bước 1" khi khách đã chọn rồi.
+ const topicEl=form.elements&&form.elements.namedItem("topic");
+ if(topicEl&&!o.topic&&topicEl.value)o.topic=topicEl.value;
+ if(!o.topic&&chosenTopic&&["freeForm","paidForm","privateForm"].includes(form.id))o.topic=chosenTopic;
+ return normalizePerson(o);}
+/* Chụp toàn bộ dữ liệu form TRƯỚC khi khóa form lúc gửi.
+   LỖI CŨ: withSubmit disable mọi trường rồi mới đọc FormData, mà
+   FormData không lấy trường disabled -> topic rỗng -> báo chưa chọn
+   vấn đề ở bước 1 dù khách đã chọn. */
+function formSnapshot(form){
+ const billEl=form.querySelector('input[name=bill]');
+ const hp=form.querySelector('input[name=website_hp]');
+ const tok=form.querySelector('input[name="cf-turnstile-response"]');
+ const follow=form.querySelector('input[name=follow_done]');
+ return {data:formData(form),
+  billFile:billEl&&billEl.files?billEl.files[0]:null,
+  followChecked:!!(follow&&follow.checked),
+  honeypot:hp?hp.value:"",turnstileToken:tok?tok.value:""};
+}
 function fileToDataURL(file){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(file);});}
 // DEMO lưu bill trong localStorage (giới hạn ~5MB) nên nén ảnh nhỏ lại trước khi lưu,
 // tránh lỗi "exceeded the quota" khi khách gửi ảnh bill chụp màn hình dung lượng lớn.
 async function compressBill(file,max=1200){
  try{
   const url=URL.createObjectURL(file);
-  const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=url;});
+  const img=await new Promise((res,rej)=>{const i=new Image();
+   const t=setTimeout(()=>rej(new Error("img-timeout")),6000);
+   i.onload=()=>{clearTimeout(t);res(i);};i.onerror=e=>{clearTimeout(t);rej(e);};i.src=url;});
   if(img.width>9000||img.height>9000)throw new Error("too-big-pixels");
   const scale=Math.min(1,max/Math.max(img.width,img.height));
   const c=document.createElement("canvas");
@@ -603,6 +653,8 @@ async function uploadBill(file,token){
 
 /* ---------- Load data ---------- */
 let loadFailed=false,lastPkgSig="";
+/* Một truy vấn lỗi/mất mạng không được kéo sập cả lượt tải. */
+const safeQuery=async p=>{try{return await p;}catch(e){return {data:null,error:e};}};
 async function loadPublic(){
  if(DEMO){demoReload();
   packages=demo.packages; settings={...defaultSettings,...demo.settings};
@@ -612,11 +664,11 @@ async function loadPublic(){
  }else{
   const fromDate=localDateStr(new Date(Date.now()-864e5));
   const [pk,st,pq,bl,ps]=await Promise.all([
-   sb.from("packages").select("*").eq("active",true).order("sort"),
-   sb.from("settings").select("*"),
-   sb.from("public_queue").select("*"),
-   sb.from("public_blocked_slots").select("*").gte("date",fromDate),
-   sb.from("public_booking_slots").select("*").gte("date",fromDate)]);
+   safeQuery(sb.from("packages").select("*").eq("active",true).order("sort")),
+   safeQuery(sb.from("settings").select("*")),
+   safeQuery(sb.from("public_queue").select("*")),
+   safeQuery(sb.from("public_blocked_slots").select("*").gte("date",fromDate)),
+   safeQuery(sb.from("public_booking_slots").select("*").gte("date",fromDate))]);
   loadFailed=!!(pk.error||st.error||pq.error||bl.error||ps.error);
   if(pk.data)packages=pk.data;
   if(st.data){settings={...defaultSettings};st.data.forEach(r=>settings[r.key]=r.value);}
@@ -644,21 +696,21 @@ async function loadAdmin(){
  else{
   // Hàng đang chờ lấy hết; lượt đã xem lấy 500 lượt gần nhất cho mục lưu trữ.
   const [q,qa,b,ba,bl,pk,pv,pl]=await Promise.all([
-   sb.from("queue_entries").select("*")
-     .in("status",["waiting","confirmed","serving"]).order("created_at"),
-   heavy?sb.from("queue_entries").select("*")
-     .in("status",["done","skipped","cancelled"]).order("created_at",{ascending:false}).limit(500)
+   safeQuery(sb.from("queue_entries").select("*")
+     .in("status",["waiting","confirmed","serving"]).order("created_at")),
+   heavy?safeQuery(sb.from("queue_entries").select("*")
+     .in("status",["done","skipped","cancelled"]).order("created_at",{ascending:false}).limit(500))
      :Promise.resolve({data:null}),
-   sb.from("bookings").select("*")
-     .in("status",["pending","confirmed"]).order("date").order("start_time"),
-   heavy?sb.from("bookings").select("*").in("status",["done","cancelled"])
-     .order("date",{ascending:false}).limit(500):Promise.resolve({data:null}),
-   sb.from("blocked_slots").select("*").order("date"),
-   sb.from("packages").select("*").order("sort"),
-   heavy?sb.from("page_views").select("visitor_id,created_at")
+   safeQuery(sb.from("bookings").select("*")
+     .in("status",["pending","confirmed"]).order("date").order("start_time")),
+   heavy?safeQuery(sb.from("bookings").select("*").in("status",["done","cancelled"])
+     .order("date",{ascending:false}).limit(500)):Promise.resolve({data:null}),
+   safeQuery(sb.from("blocked_slots").select("*").order("date")),
+   safeQuery(sb.from("packages").select("*").order("sort")),
+   heavy?safeQuery(sb.from("page_views").select("visitor_id,created_at")
      .gte("created_at",new Date(Date.now()-30*864e5).toISOString())
-     .order("created_at",{ascending:false}).limit(5000):Promise.resolve({data:null}),
-   sb.from("free_plea_requests").select("*").order("created_at",{ascending:false}).limit(100)]);
+     .order("created_at",{ascending:false}).limit(5000)):Promise.resolve({data:null}),
+   safeQuery(sb.from("free_plea_requests").select("*").order("created_at",{ascending:false}).limit(100))]);
   const merge=(a,b)=>{const m=new Map();
    [...(a||[]),...(b||[])].forEach(x=>m.set(x.id,x));return [...m.values()];};
   // Lỗi một phần: giữ nguyên dữ liệu cũ, không làm biến mất hàng chờ
@@ -679,7 +731,8 @@ let _refreshing=null,_refreshQueued=false;
 async function refresh(){
  if(_refreshing){_refreshQueued=true;return _refreshing;}
  _refreshing=(async()=>{do{_refreshQueued=false;
-   await loadPublic();await loadAdmin();await renderMy();await checkFreePleaStatus();
+   for(const step of [loadPublic,loadAdmin,renderMy,checkFreePleaStatus]){
+    try{await step();}catch(e){console.warn("Bước cập nhật lỗi, giữ dữ liệu cũ",e);}}
   }while(_refreshQueued);})().catch(()=>{});
  try{await _refreshing;}finally{_refreshing=null;}
 }
@@ -806,43 +859,6 @@ $("#storyConfirm").addEventListener("click",async()=>{
   toast("Đã hiển thị cho mọi người. Khách mở link sẽ thấy ngay.");
  }catch(err){toast(friendlyError(err));}
 });
-/* Nút đọc câu chuyện: thanh đang hiển thị, phần đã chọn trong chooser,
-   tạm dừng/đọc tiếp/dừng + tốc độ (lưu trên máy quản trị). */
-(function wireTts(){
- const rate=$("#ttsRate");
- if(rate){rate.value=localStorage.getItem("tarot-tts-rate")||"1";
-  rate.addEventListener("change",()=>{try{localStorage.setItem("tarot-tts-rate",rate.value);}catch(e){}
-   toast("Tốc độ đọc sẽ áp dụng từ lần đọc tiếp theo.");});}
- const pause=$("#ttsPause");
- if(pause)pause.addEventListener("click",()=>{
-  if(!("speechSynthesis" in window))return;
-  if(speechSynthesis.paused)speechSynthesis.resume();else speechSynthesis.pause();
-  updateTtsBar();});
- const stop=$("#ttsStop");if(stop)stop.addEventListener("click",stopTts);
- const voiceSel=$("#ttsVoice");
- if(voiceSel)voiceSel.addEventListener("change",()=>{
-  try{localStorage.setItem("tarot-tts-voice",voiceSel.value);}catch(e){}
-  refreshTtsVoices();});
- const test=$("#ttsTest");
- if(test)test.addEventListener("click",()=>speakText(
-  "Xin chào, đây là giọng đọc tiếng Việt của Tarot hướng nội. Hôm nay bạn muốn hỏi về vấn đề gì?","nghe thử giọng"));
- setTimeout(()=>refreshTtsVoices(),0);
- const readBar=$("#readStoryBar");
- if(readBar)readBar.addEventListener("click",()=>{
-  const parts=storyParts(settings.story);
-  if(!parts){toast("Chưa có câu chuyện nào đang hiển thị.");return;}
-  speakText([parts.name?`Khách ${parts.name}.`:"",parts.relationship?`Tình trạng: ${parts.relationship}.`:"",
-   parts.question?`Câu chuyện: ${parts.question}`:"",parts.note?`Ghi chú: ${parts.note}`:""]
-   .filter(Boolean).join(" "),"câu chuyện đang hiển thị");});
- const readSel=$("#storyRead");
- if(readSel)readSel.addEventListener("click",()=>{
-  if(!pendingStory){toast("Chưa chọn câu chuyện nào.");return;}
-  const parts=storyParts({...pendingStory,fields:storyFieldsFromChooser()});
-  if(!parts){toast("Phần bạn chọn đang trống, chọn phần có nội dung nhé.");return;}
-  speakText([parts.name?`Khách ${parts.name}.`:"",parts.relationship?`Tình trạng: ${parts.relationship}.`:"",
-   parts.question?`Câu chuyện: ${parts.question}`:"",parts.note?`Ghi chú: ${parts.note}`:""]
-   .filter(Boolean).join(" "),"phần đã chọn");});
-})();
 document.querySelector(".tabs").addEventListener("keydown",e=>{
  if(!["ArrowLeft","ArrowRight"].includes(e.key))return;
  const tabs=[...document.querySelectorAll(".tabs .tab")];
@@ -1182,12 +1198,14 @@ function validatePerson(d,needContact){
 const submitting=new Set();
 async function withSubmit(form,fn){
  if(submitting.size){toast("Đang gửi lượt trước, bạn chờ một chút nhé.");return;}
+ if(navigator.onLine===false){toast("Máy đang mất mạng, bạn kiểm tra kết nối rồi gửi lại nhé.");return;}
+ const snap=formSnapshot(form); // chụp dữ liệu trước khi khóa form
  submitting.add(form.id);
  const btn=form.querySelector("button[type=submit]");
  if(btn){btn.disabled=true;btn.dataset.label=btn.textContent;btn.textContent="Đang gửi…";}
  const fields=[...form.querySelectorAll("input,select,textarea,button")];
  fields.forEach(el=>{el.dataset.wasDisabled=el.disabled?"1":"";el.disabled=true;});
- try{await fn();}
+ try{await fn(snap);}
  catch(err){toast(friendlyError(err));}
  finally{submitting.delete(form.id);
   fields.forEach(el=>{el.disabled=el.dataset.wasDisabled==="1";delete el.dataset.wasDisabled;});
@@ -1216,13 +1234,14 @@ async function ensureNoActiveBooking(){
   active=!!(data&&data[0]&&["pending","confirmed"].includes(data[0].status));}
  if(active)throw new Error("Bạn đang có lịch xem riêng chưa xong. Hủy lịch đó trước nếu muốn xếp hàng trên live nhé.");
 }
-async function submitQueue(type,form){
- const d=formData(form),token=uid();
- checkAntiSpam(form);
+async function submitQueue(type,form,snap){
+ snap=snap||formSnapshot(form);
+ const d=snap.data,token=uid();
+ checkAntiSpam(form,snap);
  validatePerson(d,false);
  if(type==="free"){
   const followBox=form.querySelector('input[name=follow_done]');
-  if(!followBox||!followBox.checked){
+  if(!snap.followChecked){
    if(followBox){followBox.closest(".follow-check")?.scrollIntoView({behavior:"smooth",block:"center"});
     setTimeout(()=>followBox.focus(),350);}
    throw new Error("Bạn follow kênh và thả tim trên live trước, rồi tích ô xác nhận nhé.");}
@@ -1247,7 +1266,7 @@ async function submitQueue(type,form){
   price_snapshot:type==="paid"&&pkg?pkg.price:null,
   package_name_snapshot:type==="paid"&&pkg?pkg.name:null,
   admin_note:"",manual_order:0,created_at:nowISO(),confirmed_at:null};
- const billFile=form.querySelector('input[name=bill]')?.files[0];
+ const billFile=snap.billFile;
  if(type==="paid"){
   const bill=await uploadBill(billFile,token);
   if(DEMO)entry.bill_data=bill;else entry.bill_path=bill;
@@ -1265,14 +1284,14 @@ async function submitQueue(type,form){
  showQueueAfterSubmit();
 }
 $("#freeForm").addEventListener("submit",e=>{e.preventDefault();
- withSubmit(e.target,()=>submitQueue("free",e.target));});
+ withSubmit(e.target,snap=>submitQueue("free",e.target,snap));});
 $("#paidForm").addEventListener("submit",e=>{e.preventDefault();
- withSubmit(e.target,()=>submitQueue("paid",e.target));});
+ withSubmit(e.target,snap=>submitQueue("paid",e.target,snap));});
 $("#privateForm").addEventListener("submit",e=>{
  e.preventDefault();const form=e.target;
- withSubmit(form,async()=>{
-  const d=formData(form),token=uid(),dur=Number(d.duration);
-  checkAntiSpam(form);
+ withSubmit(form,async(snap)=>{
+  const d=snap.data,token=uid(),dur=Number(d.duration);
+  checkAntiSpam(form,snap);
   validatePerson(d,true);
   if(!d.package_id)throw new Error("Bạn chọn gói xem nhé.");
   if(!d.date||d.date<localDateStr())throw new Error("Bạn chọn ngày xem từ hôm nay trở đi nhé.");
@@ -1281,7 +1300,7 @@ $("#privateForm").addEventListener("submit",e=>{
   await ensureNoActiveQueue();await ensureNoActiveBooking();
   const [wa,wb]=d.window.split("-").map(toMin);
   const before=publicSlots.filter(b=>b.date===d.date&&toMin(b.start_time)>=wa&&toMin(b.start_time)<toMin(selectedSlot)).length;
-  const billFile=form.querySelector('input[name=bill]').files[0];
+  const billFile=snap.billFile;
   const bill=await uploadBill(billFile,token);
   if(slotTaken(d.date,selectedSlot,dur,d.window)){
    if(!DEMO&&bill)sb.storage.from("bills").remove([bill]).catch(()=>{});
@@ -1331,7 +1350,7 @@ $("#loginForm").addEventListener("submit",async e=>{
  }catch(err){toast(friendlyError(err));}
 });
 function clearAdminDom(){
- isAdmin=false;stopTts();clearInterval(titleFlashTimer);titleFlashTimer=null;
+ isAdmin=false;clearInterval(titleFlashTimer);titleFlashTimer=null;
  document.title=baseTitle;knownAdminIds=null;
  adminQueue=[];adminBookings=[];adminBlocks=[];pageViews=[];freePleas=[];
  lastAdminSig="";pendingStory=null;
@@ -1342,7 +1361,6 @@ function clearAdminDom(){
   .forEach(sel=>{const el=$(sel);if(el)el.innerHTML="";});
  const chooser=$("#storyChooser");if(chooser)chooser.hidden=true;
  const sn=$("#storyStatusName");if(sn)sn.textContent="";
- const ts=$("#ttsStatus");if(ts)ts.textContent="";
  const search=$("#adminSearch");if(search)search.value="";adminSearch="";
  ["#pendingBadge","#bookingBadge","#pleaBadge"].forEach(sel=>{
   const b=$(sel);if(b){b.hidden=true;b.textContent="";}});
@@ -1383,7 +1401,7 @@ async function toggleQueue(key,label){
 $("#toggleFree").addEventListener("click",()=>toggleQueue("free_open","hàng hữu duyên"));
 $("#togglePaid").addEventListener("click",()=>toggleQueue("paid_open","hàng mất phí"));
 $("#hideStory").addEventListener("click",async()=>{
- pendingStory=null;$("#storyChooser").hidden=true;stopTts();
+ pendingStory=null;$("#storyChooser").hidden=true;
  try{
   await setSetting("story",false);
   updateStoryBar();renderStory();
@@ -1431,137 +1449,6 @@ function adminMetaHtml(e,extraLine=""){
  return `<div class="meta">${extraLine?esc(extraLine)+"\n":""}${topicMetaLines(e).map(esc).join("\n")}
 TikTok: ${esc(e.tiktok_name||"—")} · Sinh: ${esc(e.dob||"—")}${partnerLine}${e.note?`\nGhi chú khách: ${esc(e.note)}`:""}</div>`;
 }
-/* Đọc câu chuyện bằng giọng trình duyệt (speechSynthesis trong Chrome,
-   ưu tiên giọng Google tiếng Việt; không gọi API ngoài). */
-let _ttsUtterances=[],_ttsSpeaking=false,_ttsGen=0;
-function ttsVoices(){try{return speechSynthesis.getVoices()||[];}catch(e){return[];}}
-function isViVoice(v){return /^vi([_-]|$)/i.test(v.lang||"")||/vietnam|tiếng việt/i.test(v.name||"");}
-function isGoogleVoice(v){return /google/i.test(v.name||"");}
-function voiceKey(v){return v.voiceURI||`${v.name}|${v.lang}`;}
-function pickViVoice(voices){
- const list=voices||ttsVoices();
- return list.find(v=>isGoogleVoice(v)&&isViVoice(v))
-  ||list.find(v=>isViVoice(v))
-  ||list.find(v=>isGoogleVoice(v))||null;
-}
-function selectedTtsVoice(voices){
- const list=voices||ttsVoices();
- let saved="";try{saved=localStorage.getItem("tarot-tts-voice")||"";}catch(e){}
- if(saved){
-  const chosen=list.find(v=>voiceKey(v)===saved);
-  if(chosen)return chosen;
- }
- return pickViVoice(list);
-}
-/* Chrome thường trả getVoices()=[] ở lần gọi đầu và nạp giọng Google
-   tiếng Việt bất đồng bộ qua voiceschanged. Code cũ không chờ nên
-   voice=null và Chrome đọc tiếng Việt bằng giọng mặc định (thường là
-   tiếng Anh). Ở đây chờ tối đa 2 giây, đồng thời poll phòng trình
-   duyệt không bắn voiceschanged. */
-function ensureTtsVoices(timeoutMs=2000){
- return new Promise(resolve=>{
-  if(!("speechSynthesis" in window)){resolve([]);return;}
-  const first=ttsVoices();
-  if(first.some(isViVoice)){resolve(first);return;}
-  let done=false;
-  const finish=()=>{if(done)return;done=true;
-   clearInterval(timer);clearTimeout(limit);
-   try{speechSynthesis.removeEventListener("voiceschanged",onChange);}catch(e){}
-   resolve(ttsVoices());};
-  const onChange=()=>{if(ttsVoices().some(isViVoice))finish();};
-  try{speechSynthesis.addEventListener("voiceschanged",onChange);}catch(e){}
-  const timer=setInterval(onChange,100);
-  const limit=setTimeout(finish,timeoutMs);
- });
-}
-function refreshTtsVoices(){
- const sel=$("#ttsVoice"),info=$("#ttsVoiceInfo");
- const voices=ttsVoices();
- const usable=voices.filter(v=>isViVoice(v)||isGoogleVoice(v));
- if(sel&&document.activeElement!==sel){
-  let saved="";try{saved=localStorage.getItem("tarot-tts-voice")||"";}catch(e){}
-  sel.innerHTML="";
-  const auto=document.createElement("option");
-  auto.value="";auto.textContent="Tự động (Google tiếng Việt)";sel.appendChild(auto);
-  usable.forEach(v=>{
-   const o=document.createElement("option");
-   o.value=voiceKey(v);
-   o.textContent=`${v.name} (${v.lang||"?"})${isViVoice(v)?"":" — không phải tiếng Việt"}`;
-   sel.appendChild(o);});
-  sel.value=usable.some(v=>voiceKey(v)===saved)?saved:"";
- }
- const voice=selectedTtsVoice(voices);
- if(info){
-  if(!("speechSynthesis" in window)){
-   info.textContent="Trình duyệt này chưa hỗ trợ đọc thành tiếng, bạn mở bằng Chrome giúp mình nhé.";
-   info.classList.add("tts-warning");
-  }else if(voice&&isViVoice(voice)){
-   info.textContent=`Giọng sẽ đọc: ${voice.name} (${voice.lang})`;
-   info.classList.remove("tts-warning");
-  }else if(!voices.length){
-   info.textContent="Đang tải danh sách giọng đọc… bấm Nghe thử giọng, mình sẽ chờ giọng Google tiếng Việt nạp xong.";
-   info.classList.remove("tts-warning");
-  }else{
-   info.textContent="⚠ Máy này chưa có giọng tiếng Việt nên đọc sẽ không đúng tiếng Việt. "
-    +"Hãy mở bằng Chrome khi có mạng (Chrome thường có sẵn “Google Tiếng Việt”), "
-    +"hoặc cài giọng tiếng Việt trong Windows: Settings → Time & language → Speech → Add voices → Tiếng Việt, rồi tải lại trang.";
-   info.classList.add("tts-warning");
-  }
- }
- return voice;
-}
-function ttsRate(){const el=$("#ttsRate");return el?Number(el.value)||1:1;}
-function updateTtsBar(){
- const bar=$("#ttsBar");if(!bar)return;
- const active=_ttsSpeaking||(window.speechSynthesis&&(speechSynthesis.speaking||speechSynthesis.paused));
- bar.hidden=!active;
- const pauseBtn=$("#ttsPause");
- if(pauseBtn)pauseBtn.textContent=(window.speechSynthesis&&speechSynthesis.paused)?"▶ Đọc tiếp":"⏸ Tạm dừng";
-}
-function stopTts(){_ttsGen++;try{speechSynthesis.cancel();}catch(e){}
- _ttsUtterances=[];_ttsSpeaking=false;updateTtsBar();}
-async function speakText(text,label="câu chuyện"){
- const clean=String(text||"").replace(/\s+/g," ").trim();
- if(!clean){toast("Chưa có nội dung để đọc.");return;}
- if(!("speechSynthesis" in window)||typeof SpeechSynthesisUtterance==="undefined"){
-  toast("Trình duyệt này chưa hỗ trợ đọc thành tiếng. Bạn mở bằng Chrome giúp mình nhé.");return;}
- stopTts();const gen=_ttsGen;
- const voices=await ensureTtsVoices();
- if(gen!==_ttsGen)return; // đã bấm dừng/đăng xuất/đọc đoạn khác trong lúc chờ giọng
- refreshTtsVoices();
- const voice=selectedTtsVoice(voices);
- const chunks=[];
- for(const sent of (clean.match(/[^.!?…\n]+[.!?…]?/g)||[clean])){
-  let rest=sent.trim();
-  while(rest.length>180){let cut=rest.lastIndexOf(",",180);
-   if(cut<80)cut=rest.lastIndexOf(" ",180);if(cut<40)cut=180;
-   chunks.push(rest.slice(0,cut+1).trim());rest=rest.slice(cut+1).trim();}
-  if(rest)chunks.push(rest);}
- _ttsUtterances=chunks.map(c=>c.trim()).filter(Boolean).map(chunk=>{
-  const u=new SpeechSynthesisUtterance(chunk);
-  u.lang="vi-VN";u.rate=ttsRate();u.pitch=1;
-  if(voice)u.voice=voice;
-  u.onend=u.onerror=()=>{if(gen!==_ttsGen)return;
-   if(!speechSynthesis.speaking&&!speechSynthesis.pending){_ttsSpeaking=false;updateTtsBar();}};
-  return u;});
- _ttsSpeaking=true;updateTtsBar();
- const status=$("#ttsStatus");
- if(status)status.textContent=`Đang đọc ${label}${voice?` · ${voice.name} (${voice.lang})`:" · chưa có giọng tiếng Việt"}`;
- _ttsUtterances.forEach(u=>speechSynthesis.speak(u));
- if(!voice||!isViVoice(voice))toast("⚠ Máy chưa có giọng tiếng Việt nên đoạn này đọc sẽ không đúng tiếng Việt. "
-  +"Mở bằng Chrome khi có mạng để dùng Google Tiếng Việt, hoặc cài giọng Tiếng Việt trong Windows Settings → Time & language → Speech.");
-}
-function storySpeechText(entry){
- const topic=entry.topic||"other",cfg=TOPIC_FORM[topic]||TOPIC_FORM.other;
- return [entry.display_name||entry.name?`Khách ${entry.display_name||entry.name}.`:"",
-  `Vấn đề: ${(typeof topicLabel==="function"?topicLabel(topic):topic)}.`,
-  entry.relationship?`${cfg.statusLabel}: ${entry.relationship}.`:"",
-  entry.detail?`${cfg.detailLabel||"Mô tả"}: ${entry.detail}.`:"",
-  entry.question?`Câu hỏi: ${entry.question}`:"",
-  entry.note?`Ghi chú: ${entry.note}`:""].filter(Boolean).join(" ");
-}
-if("speechSynthesis" in window){try{speechSynthesis.addEventListener("voiceschanged",refreshTtsVoices);}catch(e){speechSynthesis.onvoiceschanged=refreshTtsVoices;}}
-
 /* ---------- Đã xem: lưu trữ câu chuyện theo ngày (chỉ quản trị) ---------- */
 let archiveDateFilter="";
 const VN_TZ="Asia/Ho_Chi_Minh";
@@ -1625,7 +1512,7 @@ function renderArchive(){
    ${adminMetaHtml({...i,tiktok_name:i.tiktok,partner_name:i.partner})}
    <div class="meta">Câu hỏi / câu chuyện: ${esc(i.question||"—")}${i.pkg?`\nGói: ${esc(i.pkg)}`:""}${i.extra?`\n${esc(i.extra)}`:""}${i.admin_note?`\nGhi chú quản trị: ${esc(i.admin_note)}`:""}</div>
    ${insightHtml({...i,display_name:i.name,partner_name:i.partner})}
-   <div class="row"><button class="btn btn-small" data-atts="${esc(i.kind)}:${esc(i.id)}" type="button">🔊 Đọc câu chuyện</button><button class="btn btn-small" data-astory="${esc(i.kind)}:${esc(i.id)}" type="button">Hiển thị cho mọi người</button>
+   <div class="row"><button class="btn btn-small" data-astory="${esc(i.kind)}:${esc(i.id)}" type="button">Hiển thị cho mọi người</button>
    <button class="btn btn-small" data-aallow="${esc(i.kind)}:${esc(i.id)}" type="button">Cho hữu duyên lại</button><button class="btn btn-small btn-danger" data-adel="${esc(i.kind)}:${esc(i.id)}" type="button">Xóa khỏi lịch sử</button></div>
   </details>`;
  }
@@ -1635,11 +1522,6 @@ function renderArchive(){
   const src=kind==="booking"?adminBookings.find(x=>x.id===id):adminQueue.find(x=>x.id===id);
   if(src)openStoryChooser({name:src.display_name,relationship:src.relationship,
    question:src.question,note:src.note||"",topic:src.topic||"other",detail:src.detail||""});
- }));
- box.querySelectorAll("[data-atts]").forEach(btn=>btn.addEventListener("click",()=>{
-  const [kind,id]=btn.dataset.atts.split(/:(.+)/).filter(Boolean);
-  const src=kind==="booking"?adminBookings.find(x=>x.id===id):adminQueue.find(x=>x.id===id);
-  if(src)speakText(storySpeechText(src),"câu chuyện của "+src.display_name);
  }));
  box.querySelectorAll("[data-aallow]").forEach(btn=>btn.addEventListener("click",async()=>{
   const [kind,id]=btn.dataset.aallow.split(/:(.+)/).filter(Boolean);
@@ -1861,11 +1743,13 @@ async function renderAdmin(){
  for(const e of list){
   const pos=servingIds.indexOf(e.id);
   const posLabel=e.type==="paid"&&e.status==="waiting"?"!":(pos>=0?String(pos+1):"–");
-  html+=`<div class="admin-item live-item ${e.type==="paid"&&e.status==="waiting"?"pending-bill":""} ${e.status==="serving"?"serving-now":""}">
+  const freeWarn=freeOnceWarningHtml(e);
+  html+=`<div class="admin-item live-item ${e.type==="paid"&&e.status==="waiting"?"pending-bill":""} ${e.status==="serving"?"serving-now":""} ${freeWarn?"free-once-duplicate":""}">
    <div class="live-head"><span class="num live-num">${posLabel}</span>
     <strong class="admin-name">${esc(e.display_name)}</strong>
     <span class="pill ${e.type==="paid"?"paid":""}">${e.type==="paid"?"Mất phí":"Hữu duyên"}</span>
     <span class="pill status-pill">${esc(statusVi(e))}</span><span class="pill topic-pill">${esc(topicLabel(e.topic))}</span>${historyBadge(e)}</div>
+   ${freeWarn}
    ${e.package_id?`<p class="pkg-badge">${esc(snapLabel(e))}</p>`:""}
    <p class="admin-question">${esc(e.question)}</p>
    ${adminMetaHtml(e)}
@@ -1877,7 +1761,6 @@ async function renderAdmin(){
     ${e.status==="serving"?`<button class="btn btn-primary" data-act="done" data-id="${esc(e.id)}">✓ Đã xem xong</button>`:""}
    </div>
    <div class="row admin-actions-secondary">
-    <button class="btn btn-small" data-act="tts" data-id="${esc(e.id)}">🔊 Đọc câu chuyện</button>
     <button class="btn btn-small" data-act="story" data-id="${esc(e.id)}">Hiển thị cho mọi người</button>
     <button class="btn btn-small" data-act="allowfree" data-id="${esc(e.id)}">Cho hữu duyên lại</button>
     ${e.type==="paid"&&e.status==="waiting"?"":`<button class="btn btn-small" data-act="up" data-id="${esc(e.id)}" aria-label="Đưa lên">↑ Lên</button>
@@ -1923,7 +1806,6 @@ async function renderAdmin(){
    if(act==="allowfree"){
     if(!confirmAction(`Cho ${e.display_name} hữu duyên thêm 1 lần nữa? Lượt cho phép này chỉ dùng được 1 lần.`))return;
     await adminAllowFreeAgain(e);toast(`Đã cho ${e.display_name} hữu duyên lại 1 lần.`);}
-   if(act==="tts")speakText(storySpeechText(e),"câu chuyện của "+e.display_name);
    if(act==="story")openStoryChooser({name:e.display_name,
     relationship:e.relationship,question:e.question,note:e.note||"",topic:e.topic||"other",detail:e.detail||""});
    if(act==="note"){
@@ -1969,7 +1851,6 @@ async function renderAdmin(){
     <button class="btn" data-bact="zalo" data-id="${esc(b.id)}">Copy tin nhắc Zalo</button>
    </div>
    <div class="row admin-actions-secondary">
-    <button class="btn btn-small" data-bact="tts" data-id="${esc(b.id)}">🔊 Đọc câu chuyện</button>
     <button class="btn btn-small" data-bact="story" data-id="${esc(b.id)}">Hiển thị cho mọi người</button>
     ${!["cancelled","done"].includes(b.status)?`<button class="btn btn-small btn-danger" data-bact="cancel" data-id="${esc(b.id)}">Hủy lịch</button>`:""}
    </div>
@@ -1985,7 +1866,6 @@ async function renderAdmin(){
   const b=adminBookings.find(x=>x.id===btn.dataset.id);
   if(!b){btn.disabled=false;return;}
   try{
-   if(btn.dataset.bact==="tts"){speakText(storySpeechText(b),"câu chuyện của "+b.display_name);return;}
    if(btn.dataset.bact==="story"){openStoryChooser({name:b.display_name,
     relationship:b.relationship,question:b.question,note:b.note||"",topic:b.topic||"other",detail:b.detail||""});return;}
    if(btn.dataset.bact==="zalo"){await copyText(zaloText(b),"Đã copy tin nhắc Zalo.");return;}
@@ -2643,8 +2523,8 @@ renderToolkit();
 
 /* ---------- Init / realtime / polling ---------- */
 window.TarotApp={parseDob,personInsight,compatibility,insightHtml,TAROT_CARDS,ZODIAC,topicLabel,renderToolkit,buildCsv,todayStats,chartData,trafficStats,trafficChartData,historyCountFor,deleteHistoryItems,recordPageView,zaloText,servingOrder,statusVi,
- activateCustomerTab,showQueueAfterSubmit,setAdminTab,getAdminTab:()=>adminTab,applyTopicFields,normalizePerson,validatePerson,topicFieldsHtml,adminMetaHtml,storySpeechText,speakText,stopTts,pickViVoice,selectedTtsVoice,ensureTtsVoices,refreshTtsVoices,isViVoice,TOPIC_FORM,
- FREE_ONCE_MSG,deviceFingerprint,identityMatches,nameDobKey,normTikKey,demoFreeBlock,showFreeOnceNotice,submitFreePlea,checkFreePleaStatus,adminAllowFreeAgain,renderFreePleas,historyBadge,getState:()=>({packages,settings,adminQueue,adminBookings,publicQueue,freePleas})};
+ activateCustomerTab,showQueueAfterSubmit,setAdminTab,getAdminTab:()=>adminTab,applyTopicFields,normalizePerson,validatePerson,topicFieldsHtml,adminMetaHtml,TOPIC_FORM,
+ FREE_ONCE_MSG,deviceFingerprint,identityMatches,nameDobKey,normTikKey,demoFreeBlock,showFreeOnceNotice,submitFreePlea,checkFreePleaStatus,adminAllowFreeAgain,renderFreePleas,historyBadge,freeOnceWarningHtml,getState:()=>({packages,settings,adminQueue,adminBookings,publicQueue,freePleas})};
 (async function init(){
  route();
  if(!DEMO&&!sb){
@@ -2678,14 +2558,23 @@ window.TarotApp={parseDob,personInsight,compatibility,insightHtml,TAROT_CARDS,ZO
  addEventListener("storage",e=>{
   if(e.key===DEMO_KEY)refresh().catch(()=>{});});
  // Polling thông minh: tab ẩn thì dừng, quay lại thì cập nhật ngay.
- let pollTimer=null;
- const poll=()=>{if(document.hidden)return;
-  refresh().then(()=>{if(!$("#tab-private").hidden)renderSlots();}).catch(()=>{});};
- const startPoll=()=>{clearInterval(pollTimer);pollTimer=setInterval(poll,5000);};
+ let pollTimer=null,pollDelay=5000,swReg=null;
+ const schedulePoll=()=>{clearTimeout(pollTimer);
+  pollTimer=setTimeout(poll,pollDelay);};
+ const poll=async()=>{if(document.hidden)return;
+  try{await refresh();if(!$("#tab-private").hidden)renderSlots();}
+  catch(e){}
+  // Mạng lỗi thì giãn nhịp thử lại (5s -> tối đa 30s), ổn định lại về 5s.
+  pollDelay=loadFailed?Math.min(30000,pollDelay*2):5000;
+  if(!document.hidden)schedulePoll();};
  document.addEventListener("visibilitychange",()=>{
-  if(document.hidden)clearInterval(pollTimer);
-  else{poll();startPoll();}});
- startPoll();
+  if(document.hidden)clearTimeout(pollTimer);
+  else{pollDelay=5000;poll();
+   if(swReg)swReg.update().catch(()=>{});}});
+ addEventListener("online",()=>{pollDelay=5000;poll();});
+ addEventListener("offline",()=>{const le=$("#loadError");if(le)le.hidden=false;
+  toast("Máy đang mất mạng, trang sẽ tự cập nhật khi có mạng lại.");});
+ schedulePoll();
  if("serviceWorker" in navigator&&location.protocol==="https:"){
-  navigator.serviceWorker.register("sw.js").catch(()=>{});}
+  navigator.serviceWorker.register("sw.js").then(r=>{swReg=r;}).catch(()=>{});}
 })();
